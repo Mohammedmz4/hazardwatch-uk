@@ -100,3 +100,9 @@ jobs:
           if-no-files-found: error
       - if: always()
         run: docker compose --profile jobs down -v
+  enrich_after_refresh:
+    needs: refresh
+    if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true'
+    uses: ./.github/workflows/enrich.yml
+    secrets:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+from hazardwatch.features import population, publish_features
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -82,8 +83,8 @@ def calendar(start,end,events):
 
 
 def hourly(lat,lon,start,end):
-    # Fetch UTC, including the day before the first local midnight for BST.
-    first = start-timedelta(days=1)
+    # Fetch UTC, including four days of history for BST and prior 72-hour windows.
+    first = start-timedelta(days=4)
     for year in range(first.year,end.year+1):
         a = max(first,first.replace(year=year,month=1,day=1))
         b = min(end,end.replace(year=year,month=12,day=31))
@@ -105,7 +106,7 @@ def hourly(lat,lon,start,end):
         time.sleep(7)
 
 
-def publish(db,geo,days,weather,bounds):
+def publish(db,geo,days,weather,bounds,populations):
     with db.transaction():
         db.execute('SET LOCAL lock_timeout = \'15s\'')
         db.execute('SELECT pg_advisory_xact_lock(181026)')
@@ -140,6 +141,8 @@ def publish(db,geo,days,weather,bounds):
             FROM hw_cloud.enriched""").fetchone()
         if counts[:3]!=(bounds[2],)*3 or counts[3]!=counts[4]:
             raise ValueError(f'Join coverage failed {counts}')
+        totals = publish_features(db,geo,days,weather,populations)
+        print('Rows, distinct IDs, population, area, timed, prior weather, invalid rain, prior counts',totals)
         print('Rows, boroughs matched, calendar matched, timed, weather matched',counts)
 
 
@@ -153,9 +156,10 @@ if __name__=='__main__':
     start,end,_ = bounds
     days=calendar(start,end,fetch(HOLIDAYS).json()['england-and-wales']['events'])
     geo=geography()
+    populations=population(fetch(CENSUS.replace("ts006","ts001")).content,sorted(geo.code))
     records=[]
     for lat,lon in sorted(set(zip(geo.lat,geo.lon))):
         records.extend(hourly(lat,lon,start,end))
     with psycopg.connect(os.environ['NEON_DATABASE_URL'],sslmode='verify-full',
                          sslrootcert='/etc/ssl/certs/ca-certificates.crt',autocommit=True) as db:
-        publish(db,geo,days,records,bounds)
+        publish(db,geo,days,records,bounds,populations)

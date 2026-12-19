@@ -35,3 +35,25 @@ class ReferenceChecks(TestCase):
         self.assertEqual(daily.incidents.sum(),1)
         self.assertFalse(monthly.complete.any())
         self.assertTrue(monthly.rain_mm.isna().all())
+
+
+class FeatureChecks(TestCase):
+    def test_previous_windows_exclude_current_value(self):
+        from hazardwatch.features import rolling
+        # Numerical window test only. No generated incidents or source observations.
+        result = rolling(pd.DataFrame({key:range(74) for key in ['rain','temp','gust']}))
+        self.assertEqual(result.rain_72[72],sum(range(72)))
+        self.assertEqual(result.rain_24[72],sum(range(48,72)))
+        self.assertEqual(result.change[72],24)
+        self.assertTrue(pd.isna(result.rain_72[71]))
+        self.assertFalse(result.wind[20])
+        self.assertTrue(result.wind[21])
+
+    def test_real_reference_day(self):
+        from hazardwatch.features import history
+        raw = pd.read_csv(REFERENCE.parent/'tests/lfb.csv')
+        start = date(2018,1,1)
+        result = list(history([(raw.IncGeo_BoroughName[0],start,len(raw))],
+                              ['BARNET'],start,date(2018,1,2)))
+        self.assertEqual(result[0][2:],(1,None))
+        self.assertEqual(result[1][2:],(None,None))

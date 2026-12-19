@@ -1,9 +1,13 @@
 name: Phase 2 enrichment
 on:
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      NEON_DATABASE_URL:
+        required: true
 permissions:
   contents: read
-concurrency: historical-refresh
+concurrency: phase2-enrichment
 jobs:
   enrich:
     if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true'
