@@ -14,3 +14,16 @@ class CloudSnapshot(unittest.TestCase):
             db.execute("UPDATE ea_snapshot SET fetched_utc=datetime('now','-31 minutes')")
             self.assertEqual(db.execute('SELECT status FROM ea_status').fetchone(),('stale',))
             self.assertEqual(db.execute('SELECT count(*) FROM ea_active').fetchone(),(0,))
+
+
+class PublisherAccess(unittest.TestCase):
+    def test_schema_permissions(self):
+        from unittest.mock import Mock
+        from hazardwatch.cloud import check_schema
+        pg = Mock()
+        for permissions in (None, (True, False), (False, True)):
+            pg.execute.return_value.fetchone.return_value = permissions
+            with self.assertRaises(PermissionError):
+                check_schema(pg)
+        pg.execute.return_value.fetchone.return_value = (True, True)
+        check_schema(pg)

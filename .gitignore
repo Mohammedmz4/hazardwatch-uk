@@ -8,3 +8,8 @@ __pycache__/
 *.xlsx
 *.zip
 *.dump
+
+# Local Neon CLI credentials and project state
+.env.*
+!.env.example
+.neon

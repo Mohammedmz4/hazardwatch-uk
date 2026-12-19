@@ -33,11 +33,18 @@ def measure(db):
     print('Uncompressed analytical CSV bytes',size)
 
 
+def check_schema(pg):
+    access = pg.execute("""SELECT has_schema_privilege(oid,'USAGE'),
+        has_schema_privilege(oid,'CREATE') FROM pg_namespace
+        WHERE nspname='hw_cloud'""").fetchone()
+    if access != (True, True):
+        raise PermissionError('Provision hw_cloud and grant USAGE and CREATE to the publisher')
+
+
 def publish(source,pg,report):
     pg.execute("SET LOCAL lock_timeout = '15s'")
     pg.execute("SELECT pg_advisory_xact_lock(181026)")
-    if not pg.execute("SELECT to_regnamespace('hw_cloud')").fetchone()[0]:
-        pg.execute("CREATE SCHEMA hw_cloud")
+    check_schema(pg)
     pg.execute("""CREATE TABLE IF NOT EXISTS hw_cloud.incidents (
         incident_id text PRIMARY KEY, call_date date NOT NULL, call_utc timestamptz,
         local_hour smallint, incident_group text, stop_code text, special_service text,

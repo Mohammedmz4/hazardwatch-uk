@@ -65,6 +65,7 @@ jobs:
         run: |
           docker compose build worker
           docker compose up -d --wait db
+          docker compose run --rm -T --entrypoint python worker -c 'import psycopg; from hazardwatch.cloud import check_schema; check_schema(psycopg.connect())'
           docker compose run --name hw-refresh worker refresh
           mkdir summary
           for file in families.csv coverage.csv classification.csv quality.json; do
