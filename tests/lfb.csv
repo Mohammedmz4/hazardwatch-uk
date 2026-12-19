@@ -1,0 +1,2 @@
+IncidentNumber,DateOfCall,TimeOfCall,IncidentGroup,StopCodeDescription,SpecialServiceType,Latitude,Longitude,IncGeo_BoroughName,Easting_rounded,Northing_rounded,PropertyCategory,PropertyType,HourOfCall
+000008-01012018,01-Jan-18,00:04:25,False Alarm,AFA,,51.58990022,-0.165452578,BARNET,527150,189450,Non Residential,Mosque,0

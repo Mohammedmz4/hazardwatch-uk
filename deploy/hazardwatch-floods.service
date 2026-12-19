@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh HazardWatch London area Environment Agency warnings
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/hazardwatch-uk
+ExecStart=%h/Projects/hazardwatch-uk/.venv/bin/python -m hazardwatch.floods
+TimeoutStartSec=90
