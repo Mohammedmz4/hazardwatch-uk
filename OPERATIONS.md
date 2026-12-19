@@ -2,7 +2,7 @@
 
 ## Delivery boundary
 
-The worker is a batch process. A push or pull request tests the code and container. Dispatch Phase 1 on GitHub after pushing to run the integration job. A monthly check runs on the 12th at 04:17 UTC (04:17 GMT or 05:17 BST). This is a chosen poll time, with no guarantee of a new LFB release. Check GitHub Actions usage and failure notifications. Runs can be delayed. The job rebuilds a separate ephemeral database, checks row counts and spatial validity and restores a dump to a second database. Successful runs retain a worker image for seven days and aggregate results. They never upload the database. Scheduled jobs do not write to a persistent host.
+The worker is a batch process. A push or pull request tests the code and container. Dispatch Phase 1 on GitHub after pushing to run the integration job. A monthly check runs on the 12th at 04:17 UTC (04:17 GMT or 05:17 BST). This is a chosen poll time, with no guarantee of a new LFB release. Check GitHub Actions usage and failure notifications. Runs can be delayed. The job rebuilds a separate ephemeral database, checks row counts and spatial validity and restores a dump to a second database. Successful runs retain aggregate results for seven days. Worker images are rebuilt from source. They never upload the database. Scheduled jobs do not write to a persistent host.
 
 ## Persistent installation on a Linux host with Docker Compose v2
 
@@ -16,7 +16,7 @@ docker compose run --rm worker refresh
 docker compose exec db psql -U postgres -d hazardwatch -c 'SELECT * FROM hw.refreshes ORDER BY finished_at DESC LIMIT 1'
 ```
 
-To use the tested build instead, download worker.tar.gz from the trusted workflow run. Check out the same revision of Compose and the scripts, export HW_TAG=$(git rev-parse HEAD), then run docker load -i worker.tar.gz in place of the build command. Keep the previous image tag for rollback. Pin trusted image digests and dependency hashes before deploying to a shared environment.
+Use the same Git revision as the successful integration run when building. Pin trusted image digests and dependency hashes before deploying to a shared environment.
 
 PostgreSQL has no published port. Access it using docker compose exec. The writer owns the hw schema and cannot administer the cluster. Protect host and Docker access because runtime credentials are visible to administrators. Compose uses its own volumes, separate from the laptop databases. Never run compose down with -v on a persistent host. Run one refresh at a time per working volume. Cloud deployment, host scheduling, remote storage and on-call notifications require a chosen destination.
 

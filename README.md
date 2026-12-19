@@ -94,3 +94,7 @@ The [EA pollution dataset](https://www.data.gov.uk/dataset/c8625e18-c329-4032-b4
 ## Apache Airflow pilot
 
 See [Airflow setup and schedule handover](AIRFLOW.md) for four initially paused DAGs, Docker Compose and local monitoring.
+
+## Free cloud path
+
+Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudflare flood monitoring. No AWS deployment is required.

@@ -19,6 +19,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements.txt
+      - run: node cloud/test.mjs
       - run: python -m unittest discover -s tests
       - run: PYTHONPATH=. python tests/check_notebook.py
       - run: docker build -t hazardwatch-worker:check .
@@ -28,6 +29,7 @@ jobs:
         with:
           name: phase1-source
           path: phase1.zip
+          retention-days: 3
   airflow:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -80,17 +82,20 @@ jobs:
           docker compose exec -T db pg_restore --exit-on-error -U postgres -d recovery < "$dump"
           restored=$(docker compose exec -T db psql -U postgres -d recovery -Atc 'SELECT count(*) FROM hw.incidents')
           test "$restored" = "$(jq -r .rows summary/quality.json)"
-          docker save "hazardwatch-worker:$HW_TAG" | gzip > worker.tar.gz
+      - name: Measure compact PostGIS export in disposable database
+        run: docker compose run --rm -T -e HW_DESTINATION=integration --entrypoint python worker -m hazardwatch.cloud
+      - name: Publish to configured Neon project
+        if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true'
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          test -n "$NEON_DATABASE_URL"
+          docker compose run --rm -T -e HW_DESTINATION=neon -e NEON_DATABASE_URL --entrypoint python worker -m hazardwatch.cloud
       - uses: actions/upload-artifact@v7
         with:
           name: london-summary
           path: summary/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: worker-${{ github.sha }}
-          path: worker.tar.gz
           retention-days: 7
-          compression-level: 0
+          if-no-files-found: error
       - if: always()
         run: docker compose --profile jobs down -v
