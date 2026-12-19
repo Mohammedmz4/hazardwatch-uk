@@ -1,8 +1,21 @@
 # HazardWatch UK
 
-Phase 1 builds a Greater London attendance snapshot and a separate index of selected London Fire Brigade (LFB) reports. It makes no predictions. Never add report counts to attendance counts.
+Phase 1 covers London Fire Brigade (LFB) attendances and Environment Agency flood warnings around Greater London. Historical incidents, selected news reports and current warning areas measure different things. Keep their counts separate.
 
-**Local verification** — 420,249 unique LFB attendances from 1 November 2023 through 30 October 2026. October is partial. 31 December 2023 is absent from both source files. Ten tests and the notebook smoke check pass locally. The Docker and PostGIS workflow requires a new integration run.
+```mermaid
+flowchart LR
+    LFB[London Datastore] --> ETL[Monthly GitHub Actions ETL]
+    ETL --> SQLite[Full SQLite snapshot]
+    SQLite --> QA[Quality checks and PostGIS restore test]
+    QA --> Neon[Neon PostGIS analytical table]
+    EA[Environment Agency] --> Worker[Cloudflare Worker every 15 minutes]
+    Worker --> D1[D1 latest snapshot and status views]
+    Reports[Reviewed LFB reports] --> Index[Separate local report index]
+```
+
+**Verified baseline, 19 December 2026** · [GitHub run 50511255756](https://github.com/Mohammedmz4/hazardwatch-uk/actions/runs/50511255756) published the compact snapshot. The Neon query returned 420,249 unique incidents with 420,249 mapped locations, 33 distinct borough labels and a 128 MB table including indexes. Coverage spans 1 November 2023 to 30 October 2026. Both workbooks omit 31 December 2023 and the final month is partial. Local checks found 83 unresolved timestamps and 259,730 locations dependent on rounded grid coordinates.
+
+The D1 console showed a fresh snapshot at 17:49:39 UTC with zero returned areas. This records a successful collection. For ongoing monitoring, check that the timestamp advances. See [Phase 1 data dictionary and checks](PHASE1.md), [cloud setup](CLOUD.md) and [operations](OPERATIONS.md). Local execution is optional.
 
 ## Run from the repository root
 
@@ -71,13 +84,15 @@ Run python -m hazardwatch.analysis after each ETL, including local workbook impo
 
 grid_lat and grid_lon use the rounded National Grid pair, inverse Transverse Mercator and approximate seven-parameter Helmert transformation from the [OS guide](https://www.ordnancesurvey.co.uk/documents/resources/guide-coordinate-systems-great-britain.pdf). map_lat and map_lon prefer valid published values. Always retain location_source. Use rounded coordinates for area analysis only. Never infer a residential address. Across 160,519 published pairs median separation was 39.7 m and the 95th percentile was 60.0 m. These are comparison distances including grid rounding, not surveyed accuracy.
 
-## Delivery and optional live input
+## Delivery and live input
 
 GitHub Actions verifies code and builds the worker on pushes and pull requests. Manual and monthly refreshes also exercise ETL, PostgreSQL/PostGIS and backup recovery on temporary infrastructure. See [Operations](OPERATIONS.md) for deployment, monitoring and recovery. Keep raw files, SQLite and granular exports out of Git.
 
-The optional live source is separate from emergency calls. This uses Environment Agency flood and river level data from the [real-time data API (Beta)](https://environment.data.gov.uk/flood-monitoring/doc/reference). The 35 km search around central London can include nearby counties and is not an administrative boundary. This is a research feed, unsuitable for emergency decisions.
+The live source is separate from emergency calls. This uses Environment Agency flood and river level data from the [real-time data API (Beta)](https://environment.data.gov.uk/flood-monitoring/doc/reference). The 35 km search around central London can include nearby counties and is not an administrative boundary. This is a research feed, unsuitable for emergency decisions.
 
-Run python -m hazardwatch.floods from the activated environment on a connected host. A successful request writes data/floods.sqlite. ea_sync records the last success even for empty responses. ea_warnings includes withdrawals. ea_active excludes level 4 and hides data after 30 minutes. Check ea_sync before interpreting empty results. Failed requests preserve the previous snapshot. The timer is optional and disabled by default. For the existing Linux installation, after confirming one successful pull, use
+### Optional local fallback
+
+Pause the Cloudflare trigger before switching to local polling. Run python -m hazardwatch.floods from the activated environment on a connected host. A successful request writes data/floods.sqlite. ea_sync records the last success even for empty responses. ea_warnings includes withdrawals. ea_active excludes level 4 and hides data after 30 minutes. Check ea_sync before interpreting empty results. Failed requests preserve the previous snapshot. The timer is optional and disabled by default. For the existing Linux installation, after confirming one successful pull, use
 
 ```bash
 install -Dm644 deploy/hazardwatch-floods.service ~/.config/systemd/user/hazardwatch-floods.service

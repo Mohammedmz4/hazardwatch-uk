@@ -2,7 +2,7 @@
 
 ## Delivery boundary
 
-The worker is a batch process. A push or pull request tests the code and container. Dispatch Phase 1 on GitHub after pushing to run the integration job. A monthly check runs on the 12th at 04:17 UTC (04:17 GMT or 05:17 BST). This is a chosen poll time, with no guarantee of a new LFB release. Check GitHub Actions usage and failure notifications. Runs can be delayed. The job rebuilds a separate ephemeral database, checks row counts and spatial validity and restores a dump to a second database. Successful runs retain aggregate results for seven days. Worker images are rebuilt from source. They never upload the database. Scheduled jobs do not write to a persistent host.
+The worker is a batch process. A push or pull request tests the code and container. Dispatch Phase 1 on GitHub after pushing to run the integration job. A monthly check runs on the 12th at 04:17 UTC (04:17 GMT or 05:17 BST). This is a chosen poll time, with no guarantee of a new LFB release. Check GitHub Actions usage and failure notifications. Runs can be delayed. The job rebuilds a separate ephemeral database, checks row counts and spatial validity and restores a dump to a second database. Successful runs retain aggregate results for seven days. Worker images are rebuilt from source. On main with HW_NEON_ENABLED set to true, a successful refresh also writes the compact table to Neon. The full integration database is discarded. Cloudflare schedules its Worker independently. The backup recovery test covers the disposable PostGIS schema only. It does not establish recoverability of Neon or D1.
 
 ## Persistent installation on a Linux host with Docker Compose v2
 
