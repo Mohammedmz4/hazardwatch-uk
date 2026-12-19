@@ -1,0 +1,9 @@
+*
+!hazardwatch/
+!hazardwatch/*.py
+!requirements-runtime.txt
+!deploy/run.sh
+!deploy/
+deploy/*
+!deploy/run.sh
+**/__pycache__

@@ -1,40 +1,82 @@
 name: Phase 1
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 12 * *'
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
+          cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
       - run: PYTHONPATH=. python tests/check_notebook.py
+      - run: docker build -t hazardwatch-worker:check .
+      - run: docker run --rm --entrypoint python hazardwatch-worker:check -c "import psycopg, hazardwatch.etl, hazardwatch.postgis, hazardwatch.analysis"
       - run: git archive --format=zip --output=phase1.zip HEAD
       - uses: actions/upload-artifact@v7
         with:
           name: phase1-source
           path: phase1.zip
   refresh:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     needs: verify
+    concurrency: historical-refresh
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HW_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
-      - run: python -m hazardwatch.etl && python -m hazardwatch.analysis
+      - name: Generate temporary database credentials
+        run: |
+          for name in HW_ADMIN_PASSWORD HW_WRITER_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Run full ETL and PostGIS integration
+        run: |
+          docker compose build worker
+          docker compose up -d --wait db
+          docker compose run --name hw-refresh worker refresh
+          mkdir summary
+          for file in families.csv coverage.csv classification.csv quality.json; do
+            docker cp "hw-refresh:/app/data/results/analysis/$file" summary/
+          done
+          expected=$(jq -r .rows summary/quality.json)
+          actual=$(docker compose exec -T db psql -U postgres -d hazardwatch -Atc 'SELECT count(*) FROM hw.incidents WHERE ST_IsValid(location) AND ST_SRID(location)=4326')
+          test "$actual" = "$expected"
+          cat summary/quality.json
+      - name: Restore backup into a separate test database
+        run: |
+          dump=$(sh deploy/pg-backup.sh)
+          docker compose exec -T db createdb -U postgres recovery
+          docker compose exec -T db psql -U postgres -d recovery -c 'CREATE EXTENSION IF NOT EXISTS postgis'
+          docker compose exec -T db pg_restore --exit-on-error -U postgres -d recovery < "$dump"
+          restored=$(docker compose exec -T db psql -U postgres -d recovery -Atc 'SELECT count(*) FROM hw.incidents')
+          test "$restored" = "$(jq -r .rows summary/quality.json)"
+          docker save "hazardwatch-worker:$HW_TAG" | gzip > worker.tar.gz
       - uses: actions/upload-artifact@v7
         with:
           name: london-summary
-          path: |
-            data/results/analysis/families.csv
-            data/results/analysis/coverage.csv
-            data/results/analysis/classification.csv
+          path: summary/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: worker-${{ github.sha }}
+          path: worker.tar.gz
+          retention-days: 7
+          compression-level: 0
+      - if: always()
+        run: docker compose --profile jobs down -v

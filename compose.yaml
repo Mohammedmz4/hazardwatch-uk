@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgis/postgis:16-3.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hazardwatch
+      POSTGRES_PASSWORD: ${HW_ADMIN_PASSWORD:?Set HW_ADMIN_PASSWORD}
+      HW_WRITER_PASSWORD: ${HW_WRITER_PASSWORD:?Set HW_WRITER_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/20-hw.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "hazardwatch"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  worker:
+    build: .
+    image: hazardwatch-worker:${HW_TAG:-local}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: hw_writer
+      PGDATABASE: hazardwatch
+      PGPASSWORD: ${HW_WRITER_PASSWORD:?Set HW_WRITER_PASSWORD}
+    volumes:
+      - work:/app/data
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    profiles: [jobs]
+volumes:
+  pgdata:
+  work:

@@ -2,7 +2,7 @@
 
 Phase 1 builds a Greater London attendance snapshot and a separate index of selected London Fire Brigade (LFB) reports. It makes no predictions. Never add report counts to attendance counts.
 
-**Local verification** — 420,249 unique LFB attendances from 1 November 2023 through 30 October 2026. October is partial. Seven tests and the notebook smoke check pass locally. GitHub execution and live network retrieval remain unverified.
+**Local verification** — 420,249 unique LFB attendances from 1 November 2023 through 30 October 2026. October is partial. 31 December 2023 is absent from both source files. Ten tests and the notebook smoke check pass locally. The Docker and PostGIS workflow requires a new integration run.
 
 ## Run from the repository root
 
@@ -16,6 +16,7 @@ python -m unittest discover -s tests
 PYTHONPATH=. python tests/check_notebook.py
 python -m hazardwatch.etl
 python -m hazardwatch.analysis
+python -m hazardwatch.quality
 python -m jupyter lab notebooks/london.ipynb
 ```
 
@@ -72,7 +73,7 @@ grid_lat and grid_lon use the rounded National Grid pair, inverse Transverse Mer
 
 ## Delivery and optional live input
 
-GitHub Actions tests pushes and pull requests and packages a source archive. Manual workflow dispatch additionally rebuilds the historical snapshot on an ephemeral runner and delivers three aggregate CSVs. It does not update the local database or deploy a server. Keep raw files, SQLite and granular exports out of Git. No remote is configured here.
+GitHub Actions verifies code and builds the worker on pushes and pull requests. Manual and monthly refreshes also exercise ETL, PostgreSQL/PostGIS and backup recovery on temporary infrastructure. See [Operations](OPERATIONS.md) for deployment, monitoring and recovery. Keep raw files, SQLite and granular exports out of Git.
 
 The optional live source is separate from emergency calls. This uses Environment Agency flood and river level data from the [real-time data API (Beta)](https://environment.data.gov.uk/flood-monitoring/doc/reference). The 35 km search around central London can include nearby counties and is not an administrative boundary. This is a research feed, unsuitable for emergency decisions.
 

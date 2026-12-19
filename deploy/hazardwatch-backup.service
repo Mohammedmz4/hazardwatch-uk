@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up HazardWatch local SQLite snapshots
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/hazardwatch-uk
+ExecStart=%h/Projects/hazardwatch-uk/.venv/bin/python -m hazardwatch.backup
