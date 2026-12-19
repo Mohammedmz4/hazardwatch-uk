@@ -1,0 +1,11 @@
+FROM python:3.12-slim AS packages
+COPY requirements-runtime.txt /tmp/
+RUN pip install --no-cache-dir --target /vendor -r /tmp/requirements-runtime.txt && mkdir /jobdata
+FROM apache/airflow:3.4.1-python3.12
+COPY --from=packages /vendor /opt/hw/vendor
+COPY --from=packages --chown=50000:0 /jobdata /opt/hw/data
+COPY hazardwatch /opt/hw/hazardwatch
+COPY --chmod=755 deploy/airflow-job /opt/hw/job
+COPY dags/ /opt/airflow/dags/
+RUN pg_dump --version && pg_restore --version
+COPY deploy/check_dags.py /opt/hw/check_dags.py

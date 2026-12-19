@@ -7,3 +7,8 @@
 deploy/*
 !deploy/run.sh
 **/__pycache__
+!deploy/airflow-job
+!dags/
+!dags/*.py
+**/__pycache__
+!deploy/check_dags.py

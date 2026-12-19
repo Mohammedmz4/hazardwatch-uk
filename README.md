@@ -90,3 +90,7 @@ journalctl --user -u hazardwatch-floods.service -n 20
 Stop with systemctl --user disable --now hazardwatch-floods.timer. Requires an active user service manager. Adjust both service paths if moving the repository.
 
 The [EA pollution dataset](https://www.data.gov.uk/dataset/c8625e18-c329-4032-b4c7-444b33af6780/environmental-pollution) covers closed major and significant environmental incidents. It is a separate candidate for contextual analysis. No shared LFB identifier or reliable substance join was established. The [national incident datasets](https://www.gov.uk/government/statistics/fire-statistics-incident-level-datasets) also do not establish substance labels for these LFB rows.
+
+## Apache Airflow pilot
+
+See [Airflow setup and schedule handover](AIRFLOW.md) for four initially paused DAGs, Docker Compose and local monitoring.

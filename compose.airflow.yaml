@@ -1,0 +1,85 @@
+x-env: &env
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+  AIRFLOW__CORE__PARALLELISM: "2"
+  AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/London
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://af-api:8080/execution/
+  AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: operator:admin
+  AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/logs/hw-passwords.json
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AF_DB_PASSWORD:?Generate secrets first}@af-meta/airflow
+  AIRFLOW__API_AUTH__JWT_SECRET: ${AF_JWT_SECRET:?Generate secrets first}
+  AIRFLOW__API__SECRET_KEY: ${AF_API_SECRET:?Generate secrets first}
+  AIRFLOW__CORE__FERNET_KEY: ${AF_FERNET_KEY:?Generate secrets first}
+  AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+x-airflow: &airflow
+  image: hazardwatch-airflow:local
+  restart: unless-stopped
+  environment: *env
+  volumes:
+    - af-logs:/opt/airflow/logs
+  depends_on:
+    af-init:
+      condition: service_completed_successfully
+services:
+  af-meta:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${AF_DB_PASSWORD}
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - af-meta:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 30
+  af-init:
+    image: hazardwatch-airflow:local
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    environment: *env
+    command: db migrate
+    depends_on:
+      af-meta:
+        condition: service_healthy
+  af-api:
+    <<: *airflow
+    command: api-server --workers 1
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v2/monitor/health', timeout=4)"]
+      interval: 10s
+      retries: 30
+      timeout: 5s
+  af-processor:
+    <<: *airflow
+    command: dag-processor
+  af-scheduler:
+    <<: *airflow
+    command: scheduler
+    depends_on:
+      af-api:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    environment:
+      <<: *env
+      PGHOST: db
+      PGDATABASE: hazardwatch
+      PGUSER: hw_writer
+      PGPASSWORD: ${HW_WRITER_PASSWORD}
+    volumes:
+      - af-logs:/opt/airflow/logs
+      - af-work:/opt/hw/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8974/health', timeout=4)"]
+      interval: 10s
+      retries: 30
+volumes:
+  af-meta:
+  af-logs:
+  af-work:

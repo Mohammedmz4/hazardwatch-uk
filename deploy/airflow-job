@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /opt/hw
+export PYTHONPATH=/opt/hw/vendor
+case "$1" in
+    etl|analysis|quality|postgis|floods|ops) module=$1; shift; exec python -m "hazardwatch.$module" "$@" ;;
+    *) exit 2 ;;
+esac

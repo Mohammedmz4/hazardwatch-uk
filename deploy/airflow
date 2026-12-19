@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+if [[ ${1:-} == secrets ]]; then
+  python3 - <<'PY'
+import base64,os,secrets
+from pathlib import Path
+path = Path('.env')
+if path.is_symlink():
+    raise SystemExit('Refusing symlinked .env')
+existing = path.read_text() if path.exists() else ''
+keys = {line.split('=',1)[0].strip() for line in existing.splitlines()}
+with path.open('a') as out:
+    os.chmod(path,0o600)
+    if existing and not existing.endswith('\n'):
+        out.write('\n')
+    for key in ('HW_ADMIN_PASSWORD','HW_WRITER_PASSWORD','AF_DB_PASSWORD','AF_API_SECRET','AF_JWT_SECRET','AF_FERNET_KEY'):
+        if key not in keys and key not in os.environ:
+            value = base64.urlsafe_b64encode(os.urandom(32)).decode() if key=='AF_FERNET_KEY' else secrets.token_hex(32)
+            out.write(f'{key}={value}\n')
+PY
+  exit 0
+fi
+docker compose version >/dev/null || { echo 'Docker with Compose is required.' >&2; exit 1; }
+docker info >/dev/null || { echo 'Start Docker and check access to its daemon.' >&2; exit 1; }
+dc() { docker compose -f compose.yaml -f compose.airflow.yaml "$@"; }
+case "${1:-}" in
+  start)
+    bash deploy/airflow secrets
+    dc config -q
+    dc build af-init
+    dc up -d --wait --wait-timeout 300 af-scheduler af-processor
+    bash deploy/airflow check
+    ;;
+  check)
+    dc exec -T af-scheduler python /opt/hw/check_dags.py
+    for attempt in {1..15}; do
+      if dc exec -T af-scheduler airflow dags list -o json | python3 -c '
+import sys,json
+found={item["dag_id"] for item in json.load(sys.stdin)}
+sys.exit(not {"hw_historical","hw_floods","hw_quality","hw_maintenance"}.issubset(found))'; then
+        echo 'All four DAGs registered. Open http://localhost:8080'
+        exit 0
+      fi
+      sleep 5
+    done
+    dc logs --tail 40 af-processor
+    exit 1 ;;
+  password) dc exec -T af-api cat /opt/airflow/logs/hw-passwords.json ;;
+  stop) dc stop af-scheduler af-processor af-api af-meta ;;
+  status) dc ps ;;
+  logs) dc logs --tail 60 af-scheduler af-processor ;;
+  *) echo 'Usage: bash deploy/airflow {start|check|password|status|logs|stop|secrets}' >&2; exit 2 ;;
+esac
