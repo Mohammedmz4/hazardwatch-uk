@@ -1,0 +1,2 @@
+-r requirements-runtime.txt
+shapely>=2.0,<3

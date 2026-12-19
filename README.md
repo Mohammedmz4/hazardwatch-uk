@@ -113,3 +113,7 @@ See [Airflow setup and schedule handover](AIRFLOW.md) for four initially paused 
 ## Free cloud path
 
 Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudflare flood monitoring. No AWS deployment is required.
+
+## Phase 2 · London enrichment
+
+[Baseline findings, sources and manual cloud workflow](PHASE2.md) cover bank holidays, rainfall, census density, borough boundaries and hourly weather.
