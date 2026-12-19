@@ -1,0 +1,38 @@
+name: Phase 3 London analysis
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: phase3-analysis
+jobs:
+  analysis:
+    if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-eda.txt
+      - run: python -m unittest discover -s tests
+      - name: Read Neon aggregates in one read-only transaction
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          test -n "$NEON_DATABASE_URL"
+          python -m hazardwatch.eda
+          test -s data/phase3/exposure.csv
+      - name: Execute six notebooks without credentials
+        run: |
+          python -m hazardwatch.report
+          cp PHASE3.md data/phase3/report/
+          node deploy/test-map.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: london-phase3
+          path: data/phase3/report/
+          if-no-files-found: error
+          retention-days: 3

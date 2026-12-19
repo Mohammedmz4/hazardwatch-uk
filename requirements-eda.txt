@@ -1,0 +1,5 @@
+-r requirements-runtime.txt
+scipy>=1.11,<2
+matplotlib>=3.8,<4
+nbformat>=5.9,<6
+ipython>=8,<10

@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HazardWatch UK · London workload</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#153448;font:16px/1.5 system-ui}main{max-width:1100px;margin:auto;padding:28px}b{color:#00756b;letter-spacing:2px;font-size:12px}h1{margin:8px 0;letter-spacing:-1px}select,button{background:white;font:inherit;border:1px solid #a6bbc6;border-radius:6px;padding:8px;color:inherit}section{margin-top:18px;display:grid;grid-template-columns:2fr 1fr;gap:18px}article,aside{background:white;border-radius:10px;padding:16px}svg{width:100%;display:block}svg path{cursor:pointer;stroke:#fff;stroke-width:.7}svg path:hover,svg path:focus{stroke:#ec6c32;stroke-width:2;outline:none}#number{font-size:38px;font-weight:700}small{color:#446074}button{display:block;width:100%;margin:5px 0;text-align:left;font-size:13px}#bar{height:9px;background:linear-gradient(90deg,#d5f2e8,#58b7a1,#126981,#112242)}@media(max-width:750px){section{display:block}main{padding:12px}aside{margin-top:12px}}
+</style>
+<main><b>HAZARDWATCH UK &nbsp; / &nbsp; PHASE 03</b><h1>Where attendances concentrate</h1>
+<p id="range"></p><label>Measure <select id="metric"></select></label>
+<label> Geography <select id="scale"><option value="grid">2 km squares</option></select></label>
+<section><article><small>London · North ↑</small><svg viewBox="0 0 640 500" aria-label="Interactive map"></svg>
+<div id="bar"></div><small id="legend"></small></article>
+<aside><b id="name"></b><div id="number"></div><div id="info"></div><p id="details"></p><b>HIGHEST VALUES</b><div id="top"></div></aside></section>
+<p>Hover, tap or focus a shape to inspect it. Each square is labelled by the borough contributing most attendances. Squares can cross boundaries. Counts below ten are hidden. Empty space may also lie outside coverage.</p>
+<small>London Fire Brigade via London Datastore · OGL v2. Contains OS data © Crown copyright and database right 2024. Contains National Statistics data © Crown copyright and database right 2024. Figures measure recorded workload. They do not measure personal risk.</small></main>
+<script>
+const data=__DATA__, el=id=>document.getElementById(id),svg=document.querySelector('svg');
+const labels={incidents:'All attendances',fires:'Fires',flooding:'Flooding',hazmat:'Hazardous materials',spills:'Spills and leaks',alarms:'False alarms'};
+el('range').textContent=data.range;
+if(data.boroughs.length)el('scale').add(new Option('Boroughs','boroughs'));
+function select(){const options={...labels};if(el('scale').value==='boroughs')options.rate='Annualised attendances per 100,000 residents';
+const m=el('metric'),last=m.value;m.replaceChildren();Object.entries(options).forEach(([k,v])=>m.add(new Option(v,k)));m.value=last in options?last:'incidents';draw()}
+const fmt=n=>n.toLocaleString('en-GB',{maximumFractionDigits:1});
+function draw(){
+ const key=el('metric').value,grid=el('scale').value==='grid',rows=data[el('scale').value].filter(r=>r[key]>=10).sort((a,b)=>b[key]-a[key]);
+ svg.replaceChildren();el('top').replaceChildren();
+ if(!rows.length){el('name').textContent='NO DISPLAYABLE CELLS';['number','info','details','legend'].forEach(k=>el(k).textContent='');return}
+ const lo=rows.at(-1)[key],hi=rows[0][key];
+ el('legend').textContent=fmt(lo)+' – '+fmt(hi)+' · log colour scale for the selected measure';
+ const tones=['#d5f2e8','#a6dfca','#79cfb8','#58b7a1','#2e9896','#187c89','#126981','#174d70','#183756','#112242'];
+ for(const [i,r] of rows.entries()){
+  const coord=grid?'E '+2*r.east+' · N '+2*r.north+' km':'London borough';
+  const desc=r.borough+' / '+coord;
+  const fill=tones[Math.floor(9*Math.log(r[key]/lo)/(Math.log(hi/lo)||1))]||tones[9];
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  const geo=grid?'M'+(20+(r.east-251)*20)+' '+(20+(100-r.north)*20)+'h20v20h-20z':r.path;
+  path.setAttribute('d',geo);path.setAttribute('fill',fill);path.setAttribute('fill-rule','evenodd');path.setAttribute('tabindex',0);path.setAttribute('aria-label',desc+' '+fmt(r[key]));
+  function show(){el('name').textContent=r.borough;el('number').textContent=fmt(r[key]);el('info').textContent=el('metric').selectedOptions[0].text;el('details').textContent=grid?coord+' · south-west corner, British National Grid':fmt(r.population_2021)+' residents in 2021'}
+  path.onfocus=path.onmouseenter=path.onclick=show;svg.append(path);
+  if(i===0)show();
+  if(i<5){const btn=document.createElement('button');btn.textContent=r.borough+' · '+fmt(r[key]);btn.onclick=()=>path.focus();el('top').append(btn)}
+ }
+}
+el('metric').onchange=draw;el('scale').onchange=select;select();
+</script></html>

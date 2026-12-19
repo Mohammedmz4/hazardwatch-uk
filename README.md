@@ -117,3 +117,7 @@ Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudfla
 ## Phase 2 · London enrichment
 
 [Baseline findings, sources and manual cloud workflow](PHASE2.md) cover bank holidays, rainfall, census density, borough boundaries and hourly weather.
+
+## Phase 3 · London analysis
+
+[Explore six notebooks, the interactive map and the read-only cloud workflow](PHASE3.md). Start with the [quality notebook](notebooks/phase3/01_data_quality.ipynb).
