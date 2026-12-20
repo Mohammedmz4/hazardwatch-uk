@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
-import {candidates,bundle} from './check-environment.mjs';
+import {candidates,bundle,selectGauges} from './check-environment.mjs';
 import {collect,kinds,readings} from './environment.mjs';
 const db=new DatabaseSync(':memory:');
 const schema=fs.readFileSync(new URL('environment.sql',import.meta.url),'utf8');
@@ -62,3 +62,14 @@ assert.equal(all('SELECT * FROM env_observations').length,9);
 db.exec("DELETE FROM env_observations WHERE measure='rainfall' AND observed_utc=(SELECT min(observed_utc) FROM env_observations WHERE measure='rainfall')");
 assert.equal(all('SELECT * FROM env_rain_hourly')[0].rain_mm,null);
 console.log('Combined gauge tests passed');
+
+const wells=Array.from({length:4},(_,i)=>({...sites[3],station:String(i),measure:'well'+i}));
+const sampleWell=async site=>{
+  if(site.station==='0')throw Error('No usable readings');
+  return [[new Date(now-(3-Number(site.station))*72*3600000).toISOString(),1]];
+};
+assert.deepEqual((await selectGauges(wells,'groundwater',sampleWell,now)).map(s=>s.measure),['well3']);
+assert.deepEqual((await selectGauges(wells.slice(0,3),'groundwater',sampleWell,now)).map(s=>s.measure),['well2']);
+assert.deepEqual(await selectGauges(wells.slice(0,1),'groundwater',sampleWell,now),[]);
+assert.deepEqual(await selectGauges(wells.slice(1,3),'rainfall',sampleWell,now),[]);
+console.log('Discovery fallback checks passed');

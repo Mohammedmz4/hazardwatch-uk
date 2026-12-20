@@ -27,24 +27,48 @@ export function candidates(stations,kind) {
   return found.sort((a,b)=>a.distance-b.distance || a.measure.localeCompare(b.measure));
 }
 
+export async function selectGauges(options,kind,read=readings,now=Date.now()) {
+  const selected=[], older=[];
+  const limit=Math.min(options.length,kind==='groundwater'?24:12);
+  for(let i=0;i<limit && selected.length<3;i+=3) {
+    const batch=options.slice(i,Math.min(i+3,limit));
+    console.log(kind,'checking',i+1,'to',i+batch.length,'of',limit);
+    const results=await Promise.allSettled(batch.map(site=>read(site,now,
+      (url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(8000)}))));
+    for (const [j,result] of results.entries()) {
+      const {distance,...site}=batch[j];
+      if (result.status==='rejected') {
+        console.warn(kind,site.measure,result.reason.message);
+        continue;
+      }
+      const [timestamp,value]=result.value[0];
+      if (now-Date.parse(timestamp)>freshness[kind]*3600000) {
+        console.warn(kind,site.measure,'stale:',timestamp);
+        older.push({site,timestamp});
+        continue;
+      }
+      if (selected.length<3 && !selected.some(g=>g.station===site.station)) {
+        selected.push(site);
+        console.log(kind,site.label,site.measure,timestamp,value,site.unit);
+      }
+    }
+  }
+  if (kind==='groundwater' && !selected.length && older.length) {
+    older.sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
+    const {site,timestamp}=older[0];
+    console.warn('Groundwater monitoring only. Latest reading stale:',site.measure,timestamp);
+    selected.push(site);
+  }
+  return selected;
+}
+
 async function discover(kind) {
   const params=new URLSearchParams({lat:centre[0],long:centre[1],dist:35,_limit:500});
   if (kind==='groundwater') params.set('qualifier','Groundwater');
   else params.set('parameter',kind);
   const stations=await items(root+'/id/stations?'+params);
   const options=candidates(stations,kind);
-  const selected=[],now=Date.now();
-  for(const site of options.slice(0,12)){
-    if (selected.some(g=>g.station===site.station)) continue;
-    try{
-      const rows=await readings(site,now);
-      if (now-Date.parse(rows[0][0])>freshness[kind]*3600000) continue;
-      const {distance,...gauge}=site;
-      selected.push(gauge);
-      console.log(kind,site.label,site.measure,rows[0][0],rows[0][1],site.unit);
-      if (selected.length===3) break;
-    } catch(e) {console.warn(kind,site.measure,e.message);}
-  }
+  const selected=await selectGauges(options,kind);
   console.log(kind,stations.length,'stations returned,',options.length,'eligible,',selected.length,'selected');
   if (!selected.length && stations.length) console.log('Example series:',JSON.stringify(many(stations[0].measures)[0])?.slice(0,400));
   return selected;

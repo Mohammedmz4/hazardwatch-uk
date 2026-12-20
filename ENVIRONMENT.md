@@ -4,7 +4,7 @@ One independent Worker polls the Environment Agency for river stage, rainfall, r
 
 ## Check all feeds
 
-From the repository root run `bash deploy/environment check`. It uses Node, including the VS Code Server installation if needed. No credentials are required. The script searches within 35 km of central London, examines up to 12 nearby eligible series per feed, and selects up to three distinct recently reporting stations per feed. It requires at least one per feed. Rainfall must be 15-minute totals in mm. Stage excludes tidal and downstream levels. Negative level readings relative to local datums can be valid. This is a sample of local gauges, not coverage for every borough.
+From the repository root run `bash deploy/environment check`. It uses Node, including the VS Code Server installation if needed. No credentials are required. The script searches within 35 km of central London, examines up to 12 nearby eligible series per feed (24 for groundwater), and selects up to three distinct recently reporting stations per feed. It requires at least one per feed. If no recent groundwater series is found but a valid older reading exists, the newest such well is monitored as stale until it updates. Empty or invalid series cannot qualify. Rainfall must be 15-minute totals in mm. Stage excludes tidal and downstream levels. Negative level readings relative to local datums can be valid. This is a sample of local gauges, not coverage for every borough.
 
 Success produces data/environment/stations.json and data/environment/worker.mjs. Keep a copy of the manifest when deploying. A later discovery can select different sites. If discovery fails, do not deploy a previous generated file.
 
