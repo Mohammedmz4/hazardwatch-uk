@@ -42,12 +42,12 @@ QUERIES = {
 # Complete borough-day denominator. Rain labelled at the end of each preceding hour.
 EXPOSURE = """
 WITH hourly AS (
- SELECT lat,lon,((utc_hour - interval '1 hour') AT TIME ZONE 'Europe/London')::date AS day,
+ SELECT lat,lon,utc_hour,((utc_hour - interval '1 hour') AT TIME ZONE 'Europe/London')::date AS day,
         rain_mm,temp_c,gust_ms,rh_pct,pressure_hpa,wind_ms FROM hw_cloud.era5
 ), wx AS (
  SELECT lat,lon,day,sum(rain_mm) AS rain_mm,max(temp_c) AS max_c,max(gust_ms) AS gust_ms,
         avg(rh_pct) AS rh_pct,avg(pressure_hpa) AS pressure_hpa,avg(wind_ms) AS wind_ms,
-        count(*) AS hours FROM hourly GROUP BY 1,2,3
+        count(*) AS hours,max(utc_hour) AS last_hour FROM hourly GROUP BY 1,2,3
 ), counts AS (
  SELECT borough,call_date AS day,count(*) FILTER (WHERE family='Flooding') AS flooding,
         count(*) FILTER (WHERE family='Fire') AS fires FROM hw_cloud.incidents GROUP BY 1,2
@@ -55,7 +55,9 @@ WITH hourly AS (
 SELECT d.borough,d.day,d.n AS incidents,d.population_2021,d.area_km2,
        CASE WHEN d.n IS NOT NULL THEN coalesce(c.flooding,0) END AS flooding,
        CASE WHEN d.n IS NOT NULL THEN coalesce(c.fires,0) END AS fires,
-       w.rain_mm,w.max_c,w.gust_ms,w.rh_pct,w.pressure_hpa,w.wind_ms,w.hours,h.holiday
+       w.rain_mm,w.max_c,w.gust_ms,w.rh_pct,w.pressure_hpa,w.wind_ms,w.hours,h.holiday,
+       w.last_hour = ((d.day+1)::timestamp AT TIME ZONE 'Europe/London') - interval '1 hour'
+           AS missing_midnight
 FROM hw_cloud.borough_days d JOIN hw_cloud.borough_context b ON b.borough=d.borough
 JOIN hw_cloud.calendar h ON h.day=d.day
 LEFT JOIN wx w ON w.lat=b.lat AND w.lon=b.lon AND w.day=d.day
@@ -81,8 +83,19 @@ def validate(tables):
             raise ValueError('Borough-day coverage mismatch')
         expected = pd.Series(pd.date_range(dates[0], dates[-1]+pd.Timedelta(days=1),
             tz='Europe/London',freq='h', inclusive='left').date).value_counts()
-        if not e.hours.eq(e.day.map(expected)).all() or not e.population_2021.gt(0).all():
-            raise ValueError('Incomplete grid hours or population')
+        if not e.population_2021.fillna(0).gt(0).all():
+            raise ValueError('Missing or invalid borough population')
+        required = e.day.map(expected)
+        # Older UTC imports stop at 23:00 on the final GMT day.
+        tail = (e.day.eq(dates[-1].date()) & required.eq(24) & e.hours.eq(23)
+                & e['missing_midnight'].eq(True))
+        bad = ~e.hours.eq(required).fillna(False) & ~tail.fillna(False)
+        if bad.any():
+            raise ValueError(f'Incomplete grid hours: {bad.sum()} borough-days from {e.loc[bad, "day"].min()}')
+        if tail.any():
+            fields = ['rain_mm','max_c','gust_ms','rh_pct','pressure_hpa','wind_ms']
+            e.loc[tail,fields] = float('nan')
+            print(f'Excluded incomplete weather for {tail.sum()} boroughs on {dates[-1].date()}')
         for key in ('flooding','fires'):
             if e[key].sum()!=tables['daily'][key].sum():
                 raise ValueError(f'{key} counts do not reconcile')

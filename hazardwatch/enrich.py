@@ -159,7 +159,10 @@ if __name__=='__main__':
     populations=population(fetch(CENSUS.replace("ts006","ts001")).content,sorted(geo.code))
     records=[]
     for lat,lon in sorted(set(zip(geo.lat,geo.lon))):
-        records.extend(hourly(lat,lon,start,end))
+        # The last rain interval ends at the following local midnight.
+        closing_day = (pd.Timestamp(end + timedelta(days=1), tz='Europe/London')
+                       .tz_convert('UTC').date())
+        records.extend(hourly(lat,lon,start,closing_day))
     with psycopg.connect(os.environ['NEON_DATABASE_URL'],sslmode='verify-full',
                          sslrootcert='/etc/ssl/certs/ca-certificates.crt',autocommit=True) as db:
         publish(db,geo,days,records,bounds,populations)
