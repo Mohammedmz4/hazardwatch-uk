@@ -47,3 +47,11 @@ Run `bash deploy/features` for the most recent completed 18:00 London issue, or 
 For each measure, limit both observation and availability times before choosing the latest eligible revision. The status refers to the reading age. Missing or stale latest readings have a null value. Level, flow and groundwater changes use exact 1, 6 and 24 hour differences from the latest fresh reading, in the gauge's own units. Irregular sampling may leave gaps. Rain totals use 1, 6, 24 and 72 elapsed hours ending at 17:00 London time for the 18:00 issue, allowing for collection delay. A preview uses the previous whole hour as its endpoint. Every quarter hour in the window must be present. The stored rain reading is a single quarter-hour total.
 
 The output keeps gauge series separate from borough forecasts. It does not assign a gauge to a borough or modify registered models. Sources include Environment Agency data under OGL v3.0 and Open-Meteo weather under CC BY 4.0.
+
+## Retrospective archive coverage
+
+Run `bash deploy/backfill` in a connected terminal for a sample of 1 November 2023, 1 May 2025 and 30 October 2026. Each date streams a national [Environment Agency readings CSV](https://environment.data.gov.uk/flood-monitoring/archive). Only exact measure IDs in the local manifest are retained. Inspect sample.csv under data/environment/archive in the folder printed by the command. Nominal samples assume the current station period. An observed match alone does not establish completeness. Missing IDs may reflect identifier changes or discontinued stations.
+
+If the sample supports further work, use bounded dates, for example `bash deploy/backfill --start 2026-10-24 --end 2026-10-30`. Each additional uncached day requires another national download. The command reuses completed daily files for the same manifest. It records missing archives separately from absent readings and real zeroes. It writes only local research files.
+
+EA daily dumps allow for late telemetry and do not establish when individual values first became available. Do not use observation timestamps as historical availability timestamps or mix these dumps with the D1 issue-time archive. Historical associations can be studied separately. The registered models remain unchanged. Contains Environment Agency data under Open Government Licence v3.0.

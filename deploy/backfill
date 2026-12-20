@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec data/phase4/python311/bin/python -m hazardwatch.gauge_archive "$@"
