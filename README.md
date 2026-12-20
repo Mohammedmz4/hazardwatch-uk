@@ -125,3 +125,7 @@ Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudfla
 ## Phase 4
 
 [Multi-hazard forecasting, nested validation and saved models](PHASE4.md)
+
+## Phase 5
+
+[Local MLflow registry and candidate verification](PHASE5.md)
