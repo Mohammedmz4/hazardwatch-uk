@@ -55,3 +55,9 @@ Run `bash deploy/backfill` in a connected terminal for a sample of 1 November 20
 If the sample supports further work, use bounded dates, for example `bash deploy/backfill --start 2026-10-24 --end 2026-10-30`. Each additional uncached day requires another national download. The command reuses completed daily files for the same manifest. It records missing archives separately from absent readings and real zeroes. It writes only local research files.
 
 EA daily dumps allow for late telemetry and do not establish when individual values first became available. Do not use observation timestamps as historical availability timestamps or mix these dumps with the D1 issue-time archive. Historical associations can be studied separately. The registered models remain unchanged. Contains Environment Agency data under Open Government Licence v3.0.
+
+### Historical coverage checks
+
+The daily coverage report separates readings on the expected UTC grid from extra observations between slots. Extra readings never replace missing slots. For 30 October 2026 the local sample contains 11 complete grids and 89 of 96 expected slots for Lea Bridge flow, despite 150 distinct flow timestamps.
+
+Run `bash deploy/backfill --hydrology` to check the same three dates against the [Environment Agency Hydrology API](https://environment.data.gov.uk/hydrology/doc/reference). This requests nearby station metadata and requires an exact telemetry station reference, the requested property and units, compatible period when specified, and Stage for river levels. Counts represent distinct timestamps with numeric readings, before quality screening. Zero matches may reflect differing identifiers or sampling methods. Compare statistics, datums, quality flags and overlapping values before using any candidate. Separate files under data/environment/hydrology retain the provider metadata. They never enter D1 or model training.

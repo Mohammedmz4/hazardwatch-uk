@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ ${1:-} == --hydrology ]]; then
+  exec data/phase4/python311/bin/python -m hazardwatch.hydrology
+fi
 exec data/phase4/python311/bin/python -m hazardwatch.gauge_archive "$@"

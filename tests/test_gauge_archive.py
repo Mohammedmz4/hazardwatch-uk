@@ -69,3 +69,33 @@ class ArchiveTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.assertIsNone(fetch(session,FIRST,self.sites,Path(folder)))
             self.assertFalse(list(Path(folder).iterdir()))
+
+    def test_off_grid_does_not_replace_missing_slot(self):
+        from hazardwatch.gauge_archive import coverage
+        self.assertEqual(coverage(['2026-10-30T00:00:00Z','2026-10-30T00:04:57Z'],900),
+                         (1,1,95))
+
+    def test_hydrology_candidates(self):
+        from hazardwatch.hydrology import candidates
+        site = dict(station='A',kind='level',period=900,unit='mASD')
+        stations = [{'@id':'https://example/stations/a','stationReference':'A'},
+                    {'@id':'https://example/stations/b','stationReference':'B'}]
+        row = {'@id':'https://example/measures/a-level','unitName':'mASD',
+               'period':900,'qualifier':'Stage'}
+        def measures(guid,prop):
+            self.assertEqual((guid,prop),('a','waterLevel'))
+            return [row,dict(row,unitName='mAOD'),dict(row,period=86400),
+                    dict(row,qualifier='Downstream Stage')]
+        self.assertEqual(candidates(site,stations,measures),[row])
+
+    def test_hydrology_rejects_wrong_day_or_measure(self):
+        from hazardwatch.hydrology import sample
+        with patch('hazardwatch.hydrology.get') as get:
+            row=dict(measure={'@id':'https://example/measures/a'},date=FIRST.isoformat())
+            get.return_value=[row]
+            self.assertEqual(sample(None,'a',FIRST),[row])
+            with self.assertRaises(ValueError):
+                sample(None,'b',FIRST)
+            get.return_value=[dict(row,date='2026-10-30')]
+            with self.assertRaises(ValueError):
+                sample(None,'a',FIRST)

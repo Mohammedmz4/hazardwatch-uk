@@ -99,6 +99,13 @@ def download(session,url,day,measures):
         time.sleep(3*(attempt+1))
 
 
+def coverage(values,period):
+    expected = 86400//period
+    on_grid = sum(datetime.fromisoformat(t.replace('Z','+00:00')).timestamp()%period==0
+                  for t in values)
+    return on_grid,len(values)-on_grid,expected-on_grid
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--start',type=date.fromisoformat)
@@ -121,19 +128,20 @@ def main():
     matched = set()
     with requests.Session() as session, report.open('w',newline='') as output:
         writer = csv.writer(output)
-        writer.writerow(['day','kind','measure','label','unit','valid','invalid','nominal_samples','status'])
+        writer.writerow(['day','kind','measure','label','unit','valid','invalid','nominal_samples','status','on_grid','off_grid','missing_slots'])
         for day in days:
             result = fetch(session,day,measures,folder)
             for key,site in measures.items():
                 n = len(result['readings'][key]) if result else None
                 bad = result['invalid'][key] if result else None
                 status = 'archive missing' if not result else 'observed' if n else 'no valid readings'
+                slots = coverage(result['readings'][key],site['period']) if result else (None,)*3
                 if n:
                     matched.add(key)
                 writer.writerow([day,site['kind'],key,site['label'],site['unit'],n,bad,
-                                 86400//site['period'],status])
+                                 86400//site['period'],status,*slots])
                 if args.start is None:
-                    print(day,site['kind'],site['label'],n,status)
+                    print(day,site['kind'],site['label'],n,status,'missing slots',slots[2])
             output.flush()
     print(len(matched),'of',len(measures),'gauges observed at least once')
     print(report)
