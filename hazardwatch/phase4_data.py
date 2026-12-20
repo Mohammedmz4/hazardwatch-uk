@@ -9,14 +9,13 @@ from .forecast import DATA, load_counts
 
 EXPECTED = {'fires':56868, 'flooding':25294, 'hazmat':4244}
 SOURCE = DATA/'phase3/cloud-50628585129/map.html'
-SQL = """
+CURRENT_SQL = """
 WITH counts AS (
   SELECT borough, call_date AS day,
          count(*) FILTER (WHERE family='Fire') AS fires,
          count(*) FILTER (WHERE family='Flooding') AS flooding,
          count(*) FILTER (WHERE family='Hazardous materials') AS hazmat
   FROM hw_cloud.incidents
-  WHERE call_date BETWEEN DATE '2023-11-01' AND DATE '2026-10-30'
   GROUP BY 1,2
 )
 SELECT d.day, d.borough, d.population_2021, (h.holiday IS NOT NULL)::int AS holiday,
@@ -26,9 +25,11 @@ SELECT d.day, d.borough, d.population_2021, (h.holiday IS NOT NULL)::int AS holi
 FROM hw_cloud.borough_days d
 JOIN hw_cloud.calendar h ON h.day=d.day
 LEFT JOIN counts c ON c.day=d.day AND c.borough=d.borough
-WHERE d.day BETWEEN DATE '2023-11-01' AND DATE '2026-10-30'
 ORDER BY d.day, d.borough
 """
+SQL = f"""SELECT * FROM ({CURRENT_SQL}) frozen
+WHERE day BETWEEN DATE '2023-11-01' AND DATE '2026-10-30'
+ORDER BY day, borough"""
 
 
 def population_lookup():

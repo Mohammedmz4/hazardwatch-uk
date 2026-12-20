@@ -1,0 +1,75 @@
+name: Phase 5 challenger retraining
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Phase 1, Phase 2 enrichment]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: london-retraining
+  cancel-in-progress: false
+jobs:
+  retrain:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.HW_RETRAIN_ENABLED == 'true' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'schedule' ||
+         github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore the previous successful cutoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow retrain.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$previous" ]]; then
+            cutoff=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous/artifacts" --jq '.artifacts[].name | select(startswith("retrain-state-")) | ltrimstr("retrain-state-")')
+            if [[ ! "$cutoff" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo 'Previous checkpoint unavailable. Verify the previous result before resuming.'
+              exit 1
+            fi
+            mkdir -p data/phase5/retraining
+            echo "$cutoff" > data/phase5/retraining/checkpoint.txt
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-phase4.txt
+      - run: python -m unittest discover -s tests
+      - name: Read current Neon aggregates
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: python -m hazardwatch.retrain --export "$RUNNER_TEMP/current.csv"
+      - name: Evaluate refresh and fit eligible challengers
+        id: fit
+        run: |
+          python -m hazardwatch.retrain --input "$RUNNER_TEMP/current.csv"
+          cat data/phase5/retraining/decision.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.fit.outputs.decision == 'CHALLENGERS_ONLY'
+        with:
+          name: challengers-${{ steps.fit.outputs.cutoff }}
+          path: data/phase5/retraining/${{ steps.fit.outputs.cutoff }}/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: retrain-state-${{ steps.fit.outputs.cutoff }}
+          path: data/phase5/retraining/decision.json
+          if-no-files-found: error
+          retention-days: 90

@@ -98,3 +98,27 @@ Each task covered 364 days and 12,012 borough-day predictions. The last scored w
 | Hazardous materials Brier | 0.1142 | 0.0889 | REVIEW | 2 |
 
 The last two hazardous-materials windows triggered review. The event rate rose from 9.96% in the preceding 84 days to 13.42% in the last 28. The expanding-frequency benchmark also worsened from 0.08841 to 0.11422. Investigate changes in workload before attributing the increase to the model. No outcomes later than October 2026 were available during this review.
+
+## 5.6 · Challenger retraining
+
+The Phase 5 challenger retraining workflow is manual on main with HW_NEON_ENABLED=true. Setting the repository variable HW_RETRAIN_ENABLED=true also enables a check after successful scheduled or manually dispatched Phase 1 or Phase 2 enrichment workflows on main in the same repository. Push and pull request checks do not train challengers. Check the account's remaining GitHub Actions minutes and storage budget before enabling the automatic trigger. Leave the variable unset or false to disable automatic checks.
+
+Run `gh workflow run retrain.yml --ref main` after publishing the workflow. The export step alone receives the Neon credential. It reads the current rolling history in a read-only transaction, checks borough-day totals against incidents and exports counts, populations and holidays to runner temporary storage. The subsequent model step runs without that credential. The frozen Phase 4 experiment retains its original date filters.
+
+The initial cutoff is 30 October 2026. Exclude the final source date as potentially partial. Require 28 newer days through the retained cutoff, at least one year of history, all 33 known boroughs and 120 complete recent days. Thus the first eligible source must extend through at least 28 November 2026. Revised historical data alone does not trigger fitting. WAIT_FOR_DATA and WAIT_FOR_COVERAGE preserve the previous cutoff.
+
+Use the v1 statistical settings and forest configuration without a new parameter search. For the last 28 days, train an evaluation fit ending two days before the first target. Each fit uses 60 preceding training days for out-of-sample logistic calibration or absolute-error interval estimation with its own two-day reporting delay. Compare expected counts or calibrated probabilities with the Phase 4 simple benchmarks. Refit through the retained cutoff, then reload each saved bundle and verify predictions. The holdout metrics belong to the evaluation fit. The refits require separate future evaluation. The process never sets a registry alias or deploys a model.
+
+The workflow uploads four challenger bundles plus metrics, checksums and a manifest for seven days when training succeeds. Download the archive promptly and preserve it locally. A separate retrain-state artifact carries the effective cutoff in its name for 90 days. A subsequent run reads the last successful main workflow's checkpoint. If unavailable, inspect the previous evidence and restore the verified cutoff before resuming. GitHub artifact retention may be shorter under account policy. Local runs use a file lock, an atomic completed directory and a cutoff file under data/phase5/retraining. A failed fit leaves no new completed bundle or advanced cutoff.
+
+### Local checks and results
+
+```bash
+py=data/phase4/python311/bin/python
+"$py" -m hazardwatch.retrain --frozen-check
+"$py" -m hazardwatch.retrain_review data/phase5/retraining/historical-rehearsal/2026-10-29
+```
+
+The frozen check uses a separate state directory. For a refreshed CSV from the export step use `python -m hazardwatch.retrain --input current.csv` in the extended environment. To import a downloaded result, pass the extracted directory containing COMPLETE, metrics.csv, manifest.json and the four bundles to hazardwatch.retrain_review. It checks evidence consistency and hashes, records metrics and metadata under hazardwatch-retraining in local MLflow and does not deserialize or register downloaded models. Only use trusted archives. The hosted runner cannot access the laptop's tracking database.
+
+On 20 December 2026 Neon still ended on 30 October 2026. The normal check correctly waited for data. An isolated historical rehearsal used an earlier checkpoint of 1 October, evaluated 924 borough-days per task from 2–29 October and refitted through 29 October. A second pass skipped the unchanged snapshot. MLflow run f126c2b3dff14a2ebffb5bd335193146 is historical evidence only. The GitHub workflow has not yet been executed.
