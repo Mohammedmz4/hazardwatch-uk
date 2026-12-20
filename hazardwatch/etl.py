@@ -22,6 +22,11 @@ RULES = {
 }
 
 
+def incident_resource(item):
+    title = item['title'].lower()
+    return 'incident' in title and '2009' not in title and 'metadata' not in title
+
+
 def download():
     folder = Path('data/raw')
     folder.mkdir(parents=True, exist_ok=True)
@@ -33,7 +38,7 @@ def download():
     for key, item in catalogue['resources'].items():
         title = item['title'].lower()
         url = urljoin(API, item['url'])
-        if 'incident' not in title or '2009' in title or 'metadata' in title:
+        if not incident_resource(item):
             continue
         suffix = Path(urlsplit(url).path).suffix.lower()
         if suffix not in ('.xlsx', '.csv'):

@@ -1,0 +1,48 @@
+name: Check London incident release
+on:
+  schedule:
+    - cron: '17 4 5,19,26 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: london-release-check
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true' && vars.HW_AIRFLOW_OWNS_HISTORY != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      action: ${{ steps.release.outputs.action }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-runtime.txt
+      - run: python -m pip install -r requirements-runtime.txt
+      - id: release
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: python -m hazardwatch.release
+  dispatch:
+    needs: check
+    if: needs.check.outputs.action == 'refresh' || needs.check.outputs.action == 'enrich'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Start existing validated London workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ needs.check.outputs.action }}
+        run: |
+          case "$ACTION" in
+            refresh) workflow=phase1.yml ;;
+            enrich) workflow=enrich.yml ;;
+            *) exit 1 ;;
+          esac
+          gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main

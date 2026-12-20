@@ -40,3 +40,9 @@ docker compose exec -T db psql -U postgres -d recovery -c 'SELECT count(*),max(c
 ```
 
 Verify the result against the quality report before switching consumers. A local backup alone cannot recover a lost disk.
+
+## London release checks
+
+Keep the full Phase 1 run on the 12th to pick up corrections within a month. The Check London incident release workflow also checks the London Datastore catalogue at 04:17 UTC on the 5th, 19th and 26th. It can be dispatched manually on main. It uses the existing NEON_DATABASE_URL secret, requires HW_NEON_ENABLED=true and skips when HW_AIRFLOW_OWNS_HISTORY=true.
+
+A later catalogue month triggers Phase 1, including its existing validation, publication and enrichment steps. If the incident month is current and the last borough day differs, only Phase 2 is requested. Otherwise the check stops. Missing month metadata or a regressing catalogue fails the check. The dispatch job alone requests Actions write access. A successful dispatch means GitHub accepted the request. Check the downstream run separately for completion. A new catalogue month does not guarantee that yesterday's incidents are available.
