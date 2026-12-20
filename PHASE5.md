@@ -23,7 +23,7 @@ Run `data/phase4/python311/bin/python -m hazardwatch.registry` to repeat the ini
 
 The bootstrap targets the frozen run only. Repeating it unchanged reuses each version. A changed package has a new identity. Existing aliases stay in place. Do not load untrusted model files. The manifest is data/phase5/registry.json. The first run saved a database-only snapshot at data/phase5/pre-registry.sqlite. For a full backup retain the SQLite database and data/phase4/experiments/artifacts together. Artifact locations refer to the local filesystem.
 
-Before considering promotion, compare candidate and benchmark on the same new dates, check calibration and large misses, and verify that every feature is available by forecast time. The original training cutoff is 30 October 2026. Weather inputs were disabled. No automatic promotion, retraining schedule or deployment is active.
+Before considering promotion, compare candidate and benchmark on the same new dates, check calibration and large misses, and verify that every feature is available by forecast time. The original training cutoff is 30 October 2026. Weather inputs were disabled. GitHub checks retraining eligibility after eligible refreshes. The public dashboard serves a frozen replay. Model promotion remains manual.
 
 ## 5.3 · Champion–challenger review
 
@@ -121,7 +121,7 @@ py=data/phase4/python311/bin/python
 
 The frozen check uses a separate state directory. For a refreshed CSV from the export step use `python -m hazardwatch.retrain --input current.csv` in the extended environment. To import a downloaded result, pass the extracted directory containing COMPLETE, metrics.csv, manifest.json and the four bundles to hazardwatch.retrain_review. It checks evidence consistency and hashes, records metrics and metadata under hazardwatch-retraining in local MLflow and does not deserialize or register downloaded models. Only use trusted archives. The hosted runner cannot access the laptop's tracking database.
 
-On 20 December 2026 Neon still ended on 30 October 2026. The normal check correctly waited for data. An isolated historical rehearsal used an earlier checkpoint of 1 October, evaluated 924 borough-days per task from 2–29 October and refitted through 29 October. A second pass skipped the unchanged snapshot. MLflow run f126c2b3dff14a2ebffb5bd335193146 is historical evidence only. The GitHub workflow has not yet been executed.
+On 20 December 2026 Neon still ended on 30 October 2026. The normal check correctly waited for data. An isolated historical rehearsal used an earlier checkpoint of 1 October, evaluated 924 borough-days per task from 2–29 October and refitted through 29 October. A second pass skipped the unchanged snapshot. MLflow run f126c2b3dff14a2ebffb5bd335193146 is historical evidence only. [GitHub run 50671083587](https://github.com/Mohammedmz4/hazardwatch-uk/actions/runs/50671083587) succeeded on 20 December 2026. It found zero new days and returned `WAIT_FOR_DATA`. The retained checkpoint is 30 October 2026. No new bundles were produced.
 
 ## London research dashboard
 

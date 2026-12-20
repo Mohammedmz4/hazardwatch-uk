@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 512" width="1100" height="512" role="img" aria-labelledby="title desc">
+<title id="title">HazardWatch London architecture</title>
+<desc id="desc">LFB releases flow through GitHub Actions to Neon and candidate training. A frozen experiment supplies the dashboard replay. Environmental collectors supply current readings through separate D1 databases.</desc>
+<defs>
+<style>
+text{font-family:DejaVu Sans,Arial,sans-serif;fill:#163449;font-size:16px}.head{font-size:20px;font-weight:bold}.cap{font-size:14px;font-weight:bold;letter-spacing:1.6px;fill:#16665e}.light{fill:white}.mint{fill:#a7eee0}.line{fill:none;stroke:#457476;stroke-width:2.4;marker-end:url(#arrow)}
+</style>
+<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#457476" d="M0 0L8 4L0 8Z"/></marker>
+</defs>
+<rect width="1100" height="512" rx="20" fill="#f0f5f6"/>
+<text x="30" y="37" class="cap">01   /   INCIDENT RELEASES</text>
+<g fill="white" stroke="#c8dbde">
+<rect x="30" y="54" width="210" height="101" rx="12"/>
+<rect x="276" y="54" width="242" height="101" rx="12"/>
+<rect x="554" y="54" width="223" height="101" rx="12"/>
+<rect x="813" y="54" width="257" height="101" rx="12"/>
+</g>
+<path class="line" d="M240 105H271"/><path class="line" d="M518 105H549"/><path class="line" d="M777 105H808"/>
+<text x="47" y="86" class="head">London Fire</text><text x="47" y="113">Monthly incident</text><text x="47" y="135">workbooks</text>
+<text x="293" y="86" class="head">GitHub Actions</text><text x="293" y="113">ETL, validation</text><text x="293" y="135">and restore checks</text>
+<text x="571" y="86" class="head">Neon · PostGIS</text><text x="571" y="113">Borough counts</text><text x="571" y="135">and enrichment</text>
+<text x="830" y="86" class="head">Candidate training</text><text x="830" y="113">28 new days + checks</text><text x="830" y="135">Review before promotion</text>
+<text x="30" y="196" class="cap">02   /   FROZEN EXPERIMENT</text>
+<path class="line" d="M666 155V182H390V207"/>
+<rect x="30" y="213" width="488" height="95" rx="12" fill="#dde8f5"/>
+<text x="48" y="249" class="head">Local research · MLflow</text><text x="48" y="280">Time-based validation and four registered models</text>
+<path class="line" d="M518 260H549"/>
+<rect x="554" y="213" width="223" height="95" rx="12" fill="#dde8f5"/>
+<text x="571" y="249" class="head">Replay asset</text><text x="571" y="280">1 Nov 2026 · 33 areas</text>
+<path class="line" d="M777 260H808"/>
+<text x="30" y="351" class="cap">03   /   LIVE ENVIRONMENTAL CONTEXT</text>
+<rect x="30" y="369" width="488" height="112" rx="12" fill="#d6efe9"/>
+<text x="48" y="400" class="head">Cloudflare Workers</text><text x="48" y="429">Flood alerts every 15 minutes</text><text x="48" y="456">Weather and gauge checks every hour</text>
+<path class="line" d="M518 424H549"/>
+<rect x="554" y="369" width="223" height="112" rx="12" fill="#d6efe9"/>
+<text x="571" y="400" class="head">Cloudflare D1</text><text x="571" y="429">Three separate</text><text x="571" y="456">collector databases</text>
+<path class="line" d="M777 424H808"/>
+<rect x="813" y="213" width="257" height="268" rx="12" fill="#102d40"/>
+<text x="834" y="250" class="mint cap">PUBLIC DASHBOARD</text>
+<text x="834" y="289" class="head light">Historical map</text><text x="834" y="316" class="light">Replay and scores</text>
+<path stroke="#467081" d="M834 345H1048"/>
+<text x="834" y="386" class="head light">Live readings</text><text x="834" y="414" class="light">Fixed D1 queries</text><text x="834" y="441" class="light">5-minute page refresh</text>
+</svg>
