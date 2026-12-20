@@ -37,3 +37,13 @@ Up to 12 gauges means up to 12 EA requests per hour and one D1 batch. Monitor ac
 Data source: [Environment Agency real-time flood monitoring API](https://environment.data.gov.uk/flood-monitoring/doc/reference) and [rainfall documentation](https://environment.data.gov.uk/flood-monitoring/doc/rainfall). This uses Environment Agency flood and river level data from the real-time data API (Beta), under the Open Government Licence v3.0. Research only.
 
 Run `node cloud/test-environment.mjs` with Node 22.13+ to exercise the collector against simulated responses and disposable SQLite.
+
+## London research features
+
+From the project root run `bash deploy/features --preview` to inspect the next open forecast issue using readings available now. The command reads both D1 archives with the existing Wrangler login and writes `data/london/features/preview.json`. Empty lists indicate no eligible data. A preview changes as new readings arrive. It is never a final training row.
+
+Run `bash deploy/features` for the most recent completed 18:00 London issue, or supply a target day such as `bash deploy/features 2026-12-22` after 18:00 London time on 21 December. The output filename uses the target day. Each export includes the UTC issue and data cutoffs. Only forecasts available by the cutoff qualify. The export preserves request and availability times for all 33 boroughs. An incomplete borough set fails validation.
+
+For each measure, limit both observation and availability times before choosing the latest eligible revision. The status refers to the reading age. Missing or stale latest readings have a null value. Level, flow and groundwater changes use exact 1, 6 and 24 hour differences from the latest fresh reading, in the gauge's own units. Irregular sampling may leave gaps. Rain totals use 1, 6, 24 and 72 elapsed hours ending at 17:00 London time for the 18:00 issue, allowing for collection delay. A preview uses the previous whole hour as its endpoint. Every quarter hour in the window must be present. The stored rain reading is a single quarter-hour total.
+
+The output keeps gauge series separate from borough forecasts. It does not assign a gauge to a borough or modify registered models. Sources include Environment Agency data under OGL v3.0 and Open-Meteo weather under CC BY 4.0.
