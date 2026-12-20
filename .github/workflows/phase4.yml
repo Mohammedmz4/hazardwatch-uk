@@ -1,0 +1,48 @@
+name: Phase 4 London backtest
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: phase4-backtest
+jobs:
+  backtest:
+    if: github.ref == 'refs/heads/main' && vars.HW_NEON_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-phase4.txt
+      - run: python -m unittest discover -s tests
+      - name: Export frozen counts in a read-only transaction
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: python -m hazardwatch.phase4_data "$RUNNER_TEMP/borough-days.csv"
+      - name: Tune and evaluate with no database credential
+        run: |
+          python -m hazardwatch.experiments --input "$RUNNER_TEMP/borough-days.csv"
+          python -m hazardwatch.phase4_report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: london-phase4-review
+          path: |
+            data/phase4/experiments/*/index.html
+            data/phase4/experiments/*/evaluation.ipynb
+            data/phase4/experiments/*/run.json
+            data/phase4/experiments/*/paired_differences.csv
+            data/phase4/experiments/*/*/metrics.csv
+            data/phase4/experiments/*/*/trials.csv
+            data/phase4/experiments/*/*/selection.csv
+            data/phase4/experiments/*/*/importance.csv
+            data/phase4/experiments/*/*/calibration.csv
+          if-no-files-found: error
+          retention-days: 3

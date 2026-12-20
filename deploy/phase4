@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run from any directory. The extended environment stays under ignored data/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg
+export MLFLOW_DISABLE_TELEMETRY=true
+py=${HW_PYTHON:-"$HOME/miniconda3/envs/ai/bin/python"}
+if [[ ! -x "$py" ]]; then py=python3.11; fi
+mode=${1:-extended}
+case "$mode" in
+  extended)
+    envdir=data/phase4/python311
+    "$py" -c "import sys; assert sys.version_info[:2]==(3,11), 'Set HW_PYTHON to a Python 3.11 executable'"
+    if [[ ! -x "$envdir/bin/python" ]]; then "$py" -m venv "$envdir"; fi
+    py="$envdir/bin/python"
+    "$py" -m pip install -r requirements-phase4-extended.txt
+    "$py" -m pip check
+    "$py" -c 'import hazardwatch.extended_ml'
+    ;;
+  review|core) ;;
+  *) echo 'Usage: bash deploy/phase4 [extended|core|review]' >&2; exit 2 ;;
+esac
+"$py" -c 'import sklearn, nbformat, matplotlib'
+"$py" -m unittest discover -s tests
+if [[ "$mode" != review ]]; then
+    mkdir -p data/phase4
+    log=$(mktemp data/phase4/training-XXXXXX)
+    options=()
+    if [[ "$mode" == extended ]]; then options+=(--extended); fi
+    "$py" -m hazardwatch.experiments "${options[@]}" | tee "$log"
+    run=$(tail -n 1 "$log")
+    test -f "$run/COMPLETE"
+    "$py" -m pip freeze > "$run/requirements-frozen.txt"
+else
+    run=${2:-$("$py" -c 'from hazardwatch.experiments import ROOT; print(max(p.parent for p in ROOT.glob("*/COMPLETE")))')}
+fi
+"$py" -m hazardwatch.replay 2026-11-01 --holiday no --run "$run"
+"$py" -m hazardwatch.contributions --run "$run"
+"$py" -m hazardwatch.phase4_report "$run"

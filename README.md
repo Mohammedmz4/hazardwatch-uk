@@ -121,3 +121,7 @@ Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudfla
 ## Phase 3 · London analysis
 
 [Explore six notebooks, the interactive map and the read-only cloud workflow](PHASE3.md). Start with the [quality notebook](notebooks/phase3/01_data_quality.ipynb).
+
+## Phase 4
+
+[Multi-hazard forecasting, nested validation and saved models](PHASE4.md)
