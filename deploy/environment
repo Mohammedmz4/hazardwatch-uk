@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=${1:-check}
+case "$mode" in
+  check|deploy|status) ;;
+  *) echo "Usage: bash deploy/environment [check|deploy|status]" >&2; exit 2 ;;
+esac
+if ! command -v node >/dev/null; then
+  for bin in "$HOME"/.vscode-server/cli/servers/*/server/node; do
+    if [[ -x "$bin" ]]; then export PATH="$(dirname "$bin"):$PATH"; break; fi
+  done
+fi
+if ! command -v node >/dev/null; then echo "Node 22 or newer is required." >&2; exit 1; fi
+if [[ "$mode" != status ]]; then
+  node cloud/check-environment.mjs
+  node --check data/environment/worker.mjs
+  if [[ "$mode" == check ]]; then exit 0; fi
+fi
+if command -v wrangler >/dev/null; then
+  cli=(wrangler)
+elif command -v npx >/dev/null; then
+  cli=(npx --yes wrangler@4)
+else
+  echo 'Wrangler and npx unavailable. Use the single dashboard setup in ENVIRONMENT.md.' >&2
+  exit 1
+fi
+cd data/environment
+db=hazardwatch-environment
+if [[ "$mode" == status ]]; then
+  "${cli[@]}" d1 execute "$db" --remote --command "SELECT * FROM env_health ORDER BY kind,label;"
+  exit 0
+fi
+"${cli[@]}" whoami
+lookup_db(){
+  "${cli[@]}" d1 list --json | node --input-type=module -e '
+    import fs from "node:fs";
+    const list=JSON.parse(fs.readFileSync(0,"utf8"));
+    if(!Array.isArray(list)) throw Error("Invalid D1 response");
+    const db=list.find(entry=>entry.name==="hazardwatch-environment");
+    if(db && !/^[a-f0-9-]{36}$/i.test(db.uuid)) throw Error("Invalid database id");
+    process.stdout.write(db?.uuid??"");
+  '
+}
+id=$(lookup_db)
+if [[ -z "$id" ]]; then
+  "${cli[@]}" d1 create "$db" --location weur --update-config=false
+  id=$(lookup_db)
+fi
+test -n "$id"
+cat >wrangler.json <<EOF
+{
+  "name":"hazardwatch-environment-monitor",
+  "main":"worker.mjs",
+  "compatibility_date":"2026-01-01",
+  "workers_dev":false,
+  "preview_urls":false,
+  "triggers":{"crons":["23 * * * *"]},
+  "d1_databases":[{"binding":"DB","database_name":"$db","database_id":"$id"}]
+}
+EOF
+"${cli[@]}" d1 execute "$db" --remote --file ../../cloud/environment.sql --yes
+"${cli[@]}" deploy --config wrangler.json

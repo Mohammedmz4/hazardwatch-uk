@@ -1,0 +1,39 @@
+# Combined London gauge collector
+
+One independent Worker polls the Environment Agency for river stage, rainfall, river flow and groundwater. It uses one D1 database and one hourly schedule. It leaves the flood warning and weather Workers alone.
+
+## Check all feeds
+
+From the repository root run `bash deploy/environment check`. It uses Node, including the VS Code Server installation if needed. No credentials are required. The script searches within 35 km of central London, examines up to 12 nearby eligible series per feed, and selects up to three distinct recently reporting stations per feed. It requires at least one per feed. Rainfall must be 15-minute totals in mm. Stage excludes tidal and downstream levels. Negative level readings relative to local datums can be valid. This is a sample of local gauges, not coverage for every borough.
+
+Success produces data/environment/stations.json and data/environment/worker.mjs. Keep a copy of the manifest when deploying. A later discovery can select different sites. If discovery fails, do not deploy a previous generated file.
+
+## Deploy once
+
+With Node 22+, Wrangler or npx, and an authenticated Cloudflare account, run `bash deploy/environment deploy`. The command repeats the live check, creates or reuses hazardwatch-environment, applies the schema, and deploys hazardwatch-environment-monitor with binding DB and one UTC cron at minute 23 of every hour. It uses the selected Wrangler account. Check your account before running. Use `npx wrangler@4 login` if needed. No API key belongs in the repository. The deploy command can update that named Worker.
+
+If the CLI is unavailable, run the check and use the Cloudflare dashboard once:
+
+1. Create D1 **hazardwatch-environment**. Execute cloud/environment.sql in its console.
+2. Create **hazardwatch-environment-monitor**. Paste the complete generated data/environment/worker.mjs into the editor. The source template in cloud/ has no gauges. Bind DB to the new database. Keep public routes disabled.
+3. Deploy and set a single cron trigger `23 * * * *`. Remove that trigger to pause the collector.
+
+After the first poll use `bash deploy/environment status` or query D1:
+
+```sql
+SELECT kind, status, count(*) AS gauges FROM env_health GROUP BY kind,status;
+SELECT * FROM env_health ORDER BY kind,label;
+SELECT * FROM env_rain_hourly ORDER BY start_utc DESC LIMIT 10;
+```
+
+An empty health result means no stored poll. The per-gauge status reflects the most recent poll. Stage readings older than three hours, flow or rain older than six hours and groundwater older than 48 hours are labelled stale. A collector silent for 90 minutes is marked stale. These are initial monitoring thresholds. Groundwater can arrive much less frequently. Review logs for missed runs and check the first two poll timestamps.
+
+## Data and limits
+
+The Worker fetches the last 16 readings per measure. There is overlap across polls. Independent request failures are recorded without discarding successful gauges. Identical consecutive values for the same measure and timestamp are skipped. Revisions append to env_observations with a D1 availability time. env_readings and the four feed views show the latest revision. For machine learning, restrict availability to the forecast issue time before selecting the latest revision. Never add levels across gauges, combine incompatible units or treat a gauge as a confirmed incident. Hourly rainfall is null unless all four quarter hours are present. Long interruptions can leave unrecovered gaps.
+
+Up to 12 gauges means up to 12 EA requests per hour and one D1 batch. Monitor actual D1 storage, row operations and Worker CPU in Cloudflare. No automatic paid upgrade, automatic deletion, or alerts are configured. Export data and verify backups before approaching quotas. Free-tier performance still needs a live run.
+
+Data source: [Environment Agency real-time flood monitoring API](https://environment.data.gov.uk/flood-monitoring/doc/reference) and [rainfall documentation](https://environment.data.gov.uk/flood-monitoring/doc/rainfall). This uses Environment Agency flood and river level data from the real-time data API (Beta), under the Open Government Licence v3.0. Research only.
+
+Run `node cloud/test-environment.mjs` with Node 22.13+ to exercise the collector against simulated responses and disposable SQLite.

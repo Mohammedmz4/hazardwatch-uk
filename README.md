@@ -133,3 +133,7 @@ Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudfla
 ## Weather collection
 
 [Deploy the separate weather Worker and verify archived forecast versions](WEATHER.md)
+
+## Environmental measurements
+
+[Combined gauge collection and archive](ENVIRONMENT.md)
