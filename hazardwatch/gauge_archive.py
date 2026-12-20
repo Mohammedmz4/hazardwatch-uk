@@ -3,7 +3,6 @@ import argparse
 import csv
 from datetime import date, datetime, timedelta, timezone
 import hashlib
-import io
 import json
 import math
 from pathlib import Path
@@ -62,26 +61,15 @@ def fetch(session,day,measures,folder):
     path = folder/f'{day}.json'
     if path.exists():
         return json.loads(path.read_text())
-    url = f'{BASE}/readings-{day}.csv'
-    print('Checking',day,flush=True)
-    for attempt in range(3):
-        try:
-            with session.get(url,stream=True,timeout=(15,120)) as response:
-                response.raise_for_status()
-                response.raw.decode_content = True
-                with io.TextIOWrapper(response.raw,encoding='utf-8-sig',newline='') as stream:
-                    result = select(stream,day,measures)
+    for prefix in ('readings-', 'readings-full-'):
+        url = f'{BASE}/{prefix}{day}.csv'
+        print('Checking',url,flush=True)
+        result = download(session,url,day,measures)
+        if result is not None:
             break
-        except requests.HTTPError as exc:
-            if exc.response.status_code==404:
-                print('Missing EA archive',day)
-                return None
-            if exc.response.status_code==429 or exc.response.status_code<500 or attempt==2:
-                raise
-        except (requests.ConnectionError,requests.Timeout):
-            if attempt==2:
-                raise
-        time.sleep(3*(attempt+1))
+    else:
+        print('Missing both EA archive formats',day)
+        return None
     result.update(source=url,retrieved_utc=datetime.now(timezone.utc).isoformat(),
                   purpose='retrospective only')
     tmp = path.with_suffix('.part')
@@ -89,6 +77,26 @@ def fetch(session,day,measures,folder):
     tmp.replace(path)
     time.sleep(1)
     return result
+
+
+def download(session,url,day,measures):
+    for attempt in range(3):
+        try:
+            with session.get(url,stream=True,timeout=(15,120)) as response:
+                response.raise_for_status()
+                # Requests owns the HTTP stream and handles decompression at EOF.
+                lines = response.iter_lines(chunk_size=64*1024)
+                return select((line.decode('utf-8') for line in lines),day,measures)
+        except requests.HTTPError as exc:
+            if exc.response.status_code==404:
+                return None
+            if exc.response.status_code==429 or exc.response.status_code<500 or attempt==2:
+                raise
+        except (requests.ConnectionError,requests.Timeout,requests.exceptions.ChunkedEncodingError,
+                requests.exceptions.ContentDecodingError):
+            if attempt==2:
+                raise
+        time.sleep(3*(attempt+1))
 
 
 def main():

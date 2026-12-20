@@ -50,7 +50,7 @@ The output keeps gauge series separate from borough forecasts. It does not assig
 
 ## Retrospective archive coverage
 
-Run `bash deploy/backfill` in a connected terminal for a sample of 1 November 2023, 1 May 2025 and 30 October 2026. Each date streams a national [Environment Agency readings CSV](https://environment.data.gov.uk/flood-monitoring/archive). Only exact measure IDs in the local manifest are retained. Inspect sample.csv under data/environment/archive in the folder printed by the command. Nominal samples assume the current station period. An observed match alone does not establish completeness. Missing IDs may reflect identifier changes or discontinued stations.
+Run `bash deploy/backfill` in a connected terminal for a sample of 1 November 2023, 1 May 2025 and 30 October 2026. Each date streams a national [Environment Agency readings CSV](https://environment.data.gov.uk/flood-monitoring/archive). If the short CSV returns HTTP 404, the tool tries the full CSV before marking the archive missing. Only exact measure IDs in the local manifest are retained. Inspect sample.csv under data/environment/archive in the folder printed by the command. Nominal samples assume the current station period. An observed match alone does not establish completeness. Missing IDs may reflect identifier changes or discontinued stations.
 
 If the sample supports further work, use bounded dates, for example `bash deploy/backfill --start 2026-10-24 --end 2026-10-30`. Each additional uncached day requires another national download. The command reuses completed daily files for the same manifest. It records missing archives separately from absent readings and real zeroes. It writes only local research files.
 

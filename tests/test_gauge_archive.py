@@ -1,4 +1,7 @@
+import gzip
 import io
+import requests
+from urllib3.response import HTTPResponse
 from pathlib import Path
 import tempfile
 import unittest
@@ -33,9 +36,36 @@ class ArchiveTest(unittest.TestCase):
     @patch('hazardwatch.gauge_archive.time.sleep')
     def test_reuse(self,_):
         session=MagicMock()
-        session.get.return_value.__enter__.return_value.raw=io.BytesIO(self.source.encode())
+        session.get.return_value=self.response(self.source)
         with tempfile.TemporaryDirectory() as folder:
             first=fetch(session,FIRST,self.sites,Path(folder))
             self.assertEqual(fetch(session,FIRST,self.sites,Path(folder)),first)
             self.assertNotIn('available_utc',first)
             session.get.assert_called_once()
+
+    @staticmethod
+    def response(body,status=200):
+        response = requests.Response()
+        response.status_code = status
+        response.raw = HTTPResponse(body=io.BytesIO(gzip.compress(body.encode())),
+                                    headers={'Content-Encoding':'gzip'},preload_content=False)
+        return response
+
+    @patch('hazardwatch.gauge_archive.time.sleep')
+    def test_compressed_full_fallback_and_final_line(self,_):
+        session = MagicMock()
+        body = '\ufeffdateTime,measure,value,label\r\n'+('2023-11-01T00:00:00Z,OTHER,0,x\r\n'*3000)
+        body += '2023-11-01T00:00:00Z,L,3,station'
+        session.get.side_effect=[self.response('',404),self.response(body)]
+        with tempfile.TemporaryDirectory() as folder:
+            result=fetch(session,FIRST,self.sites,Path(folder))
+            self.assertEqual(result['source_rows'],3001)
+            self.assertIn('readings-full-',result['source'])
+            self.assertEqual(list(result['readings']['L'].values()),[3])
+
+    def test_both_missing(self):
+        session=MagicMock()
+        session.get.side_effect=[self.response('',404),self.response('',404)]
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(fetch(session,FIRST,self.sites,Path(folder)))
+            self.assertFalse(list(Path(folder).iterdir()))
