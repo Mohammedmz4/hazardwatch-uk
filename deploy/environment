@@ -3,9 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-check}
 case "$mode" in
-  check|deploy|status) ;;
-  *) echo "Usage: bash deploy/environment [check|deploy|status]" >&2; exit 2 ;;
+  check|setup|deploy|status) ;;
+  *) echo "Usage: bash deploy/environment [check|setup|deploy|status]" >&2; exit 2 ;;
 esac
+tools="$PWD/data/environment/cli"
+if [[ -x "$tools/bin/npx" ]]; then export PATH="$tools/bin:$PATH"; fi
+if [[ "$mode" == setup ]] && ! command -v wrangler >/dev/null && ! command -v npx >/dev/null; then
+  echo 'Installing Node and npm in the dedicated deployment environment'
+  conda create --yes --prefix "$tools" --override-channels --channel conda-forge nodejs=24
+  export PATH="$tools/bin:$PATH"
+fi
 if ! command -v node >/dev/null; then
   for bin in "$HOME"/.vscode-server/cli/servers/*/server/node; do
     if [[ -x "$bin" ]]; then export PATH="$(dirname "$bin"):$PATH"; break; fi
@@ -13,7 +20,19 @@ if ! command -v node >/dev/null; then
 fi
 if ! command -v node >/dev/null; then echo "Node 22 or newer is required." >&2; exit 1; fi
 if [[ "$mode" != status ]]; then
-  node cloud/check-environment.mjs
+  if [[ "$mode" == check || ! -s data/environment/stations.json ]]; then
+    node cloud/check-environment.mjs
+  else
+    node --input-type=module <<'JS'
+import fs from 'node:fs';
+import {bundle} from './cloud/check-environment.mjs';
+const sites=JSON.parse(fs.readFileSync('data/environment/stations.json','utf8'));
+if (sites.length>16 || new Set(sites.map(s=>s.measure)).size!==sites.length)
+  throw Error('Invalid saved gauge list. Run bash deploy/environment check');
+fs.writeFileSync('data/environment/worker.mjs',bundle(sites));
+console.log('Reusing',sites.length,'saved gauge series.');
+JS
+  fi
   node --check data/environment/worker.mjs
   if [[ "$mode" == check ]]; then exit 0; fi
 fi
@@ -22,10 +41,13 @@ if command -v wrangler >/dev/null; then
 elif command -v npx >/dev/null; then
   cli=(npx --yes wrangler@4)
 else
-  echo 'Wrangler and npx unavailable. Use the single dashboard setup in ENVIRONMENT.md.' >&2
+  echo 'Wrangler and npx unavailable. Run bash deploy/environment setup or use ENVIRONMENT.md.'  >&2
   exit 1
 fi
 cd data/environment
+if [[ "$mode" == setup && -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+  "${cli[@]}" login
+fi
 db=hazardwatch-environment
 if [[ "$mode" == status ]]; then
   "${cli[@]}" d1 execute "$db" --remote --command "SELECT * FROM env_health ORDER BY kind,label;"

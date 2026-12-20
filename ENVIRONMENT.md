@@ -10,7 +10,7 @@ Success produces data/environment/stations.json and data/environment/worker.mjs.
 
 ## Deploy once
 
-With Node 22+, Wrangler or npx, and an authenticated Cloudflare account, run `bash deploy/environment deploy`. The command repeats the live check, creates or reuses hazardwatch-environment, applies the schema, and deploys hazardwatch-environment-monitor with binding DB and one UTC cron at minute 23 of every hour. It uses the selected Wrangler account. Check your account before running. Use `npx wrangler@4 login` if needed. No API key belongs in the repository. The deploy command can update that named Worker.
+If Wrangler and npx are missing, run `bash deploy/environment setup` from a Conda terminal. This installs Node 24 with npm in the ignored data/environment/cli prefix, opens Cloudflare browser login and continues through deployment. Review the authorization prompt. No system package installation is required. With Node 22+, Wrangler or npx, and an authenticated Cloudflare account, run `bash deploy/environment deploy`. Both setup and deploy reuse data/environment/stations.json when present and regenerate the Worker from the local template. Run check explicitly to refresh gauge selection. Deployment creates or reuses hazardwatch-environment, applies the schema, and deploys hazardwatch-environment-monitor with binding DB and one UTC cron at minute 23 of every hour. It uses the selected Wrangler account. Check your account before running. Use `npx wrangler@4 login` if needed. No API key belongs in the repository. The deploy command can update that named Worker.
 
 If the CLI is unavailable, run the check and use the Cloudflare dashboard once:
 
