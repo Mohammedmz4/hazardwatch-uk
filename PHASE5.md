@@ -70,3 +70,31 @@ Use day (YYYY-MM-DD), borough and all 55 named v1 features for 28 consecutive po
 The nine history features are compared using the two-sample Kolmogorov–Smirnov distance and Wasserstein distance. London-wide weekly history contributes once per day. The provisional review threshold for each KS distance is the larger of 0.10 and the 95th percentile across preceding 28-day comparisons with complete reference data. The replay used 22 such comparisons. These are descriptive thresholds with limited seasonal history. They carry no formal significance guarantee. Any threshold hit requests review. No alias changes, alerts or retraining occur automatically.
 
 See data/phase5/drift/historical.csv for the summary. Each task's MLflow artifacts include feature means and distances, threshold calibration history and per-borough mean changes. Repeating a completed check with identical inputs and policy reuses its tracking run.
+
+## 5.5 · Performance monitoring
+
+Use `data/phase4/python311/bin/python -m hazardwatch.performance` for the extended historical replay. Inspect hazardwatch-performance in MLflow or data/phase5/performance/historical.csv. Artifacts contain daily loss, rolling 28-day loss, prior 84-day loss, borough scores, completeness, 28-day reviews and reliability bins for event tasks. These historical predictions came from quarterly backtests. They do not measure the November registry refits.
+
+For prospective monitoring provide separate archived forecasts and outcomes for one task at a time. Example for fire counts:
+
+```bash
+data/phase4/python311/bin/python -m hazardwatch.performance \
+  --task fire_count --version 1 --forecasts forecasts.csv --outcomes outcomes.csv
+```
+
+The forecast CSV needs day, borough, model_uri, recorded_utc and prediction. Count tasks also need lower and upper. Use numeric model versions, UTC recording timestamps, expected counts or calibrated event probabilities, and the same timing rules as 5.3. Supply every borough on every forecast day. The outcomes CSV needs day, borough and actual. Use non-negative integer counts or 0/1 event indicators. Only include final outcomes from completed days. Blank or absent values leave the whole date pending. A zero is scored. The monitor checks dates and registry metadata but relies on the authenticity of the input archives.
+
+Policy performance-v1 reviews 28-day blocks ending on the last complete date. It flags MAE or Brier loss more than 10% above the preceding 84-day average, expected calibration error above 0.05, or empirical count interval coverage below 85% against the nominal 90% target. These provisional thresholds are diagnostic. Missing dates break rolling comparisons. WARMUP indicates insufficient prior history, PENDING indicates no complete recent window. Check scored_through and pending_days because the most recent scored date may lag the archive. A review never initiates retraining or promotion.
+
+### Historical findings
+
+Each task covered 364 days and 12,012 borough-day predictions. The last scored window was 3–30 October 2026.
+
+| Task | Latest loss | Prior loss | Latest status | Reviews across 13 windows |
+|---|---:|---:|---|---:|
+| Fire MAE | 0.9740 | 1.4569 | CLEAR | 6 |
+| Flood MAE | 0.7304 | 0.6721 | CLEAR | 3 |
+| Flood event Brier | 0.2144 | 0.2136 | CLEAR | 3 |
+| Hazardous materials Brier | 0.1142 | 0.0889 | REVIEW | 2 |
+
+The last two hazardous-materials windows triggered review. The event rate rose from 9.96% in the preceding 84 days to 13.42% in the last 28. The expanding-frequency benchmark also worsened from 0.08841 to 0.11422. Investigate changes in workload before attributing the increase to the model. No outcomes later than October 2026 were available during this review.
