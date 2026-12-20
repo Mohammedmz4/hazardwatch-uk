@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/data/environment/cli/bin:$PATH" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+exec data/phase4/python311/bin/python -m hazardwatch.london "$@"

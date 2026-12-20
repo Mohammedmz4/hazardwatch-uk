@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HazardWatch · London</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f5;color:#122e40;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}
+main,header div{max-width:1150px;margin:auto;padding:22px}header{background:#102d40;color:white}
+header div,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header b{font-size:20px}header span{color:#88dfcf}h1,h2,p{margin:4px 0 12px}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.4px}
+h2{font-size:21px}small,footer{color:#527080}section,article{background:white;padding:22px;border:1px solid #dbe5e7;border-radius:14px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}article{margin:0;padding:16px}
+strong{display:block;font-size:28px;margin:7px 0}em{font-style:normal;color:#07695f;font-size:13px;font-weight:700}
+.warn{color:#954008}select,input{background:white;color:inherit;border:1px solid #b9cbd1;border-radius:7px;padding:10px;font:inherit;max-width:100%}
+#chart{max-height:405px;overflow:auto;margin-top:15px}.bar{display:grid;grid-template-columns:minmax(110px,30%) 1fr 64px;align-items:center;gap:8px;border-top:1px solid #eef2f4;padding:8px 0;font-size:14px}
+i{height:11px;border-radius:3px;background:#07897f;display:block}.bar b{text-align:right}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:8px;border-bottom:1px solid #dae5e8}summary{cursor:pointer;padding:12px 0;font-weight:600}details{overflow:auto}footer{padding-bottom:22px}
+#explore{display:grid;grid-template-columns:1.25fr 1fr;gap:22px;margin:16px 0}
+#atlas{background:#f1f7f8;border-radius:12px;padding:14px;min-width:0}
+svg{width:100%;display:block}path{stroke:white;stroke-width:1.5;cursor:pointer;fill-rule:evenodd}
+path:hover,path:focus,path.active{stroke:#112e40;stroke-width:3;outline:none}
+#focus{min-height:46px;font-weight:650;text-align:center}
+#scale{flex:1;height:9px;border-radius:6px;background:linear-gradient(90deg,#d8f4ed,#056462)}
+button.bar{width:100%;border:0;border-bottom:1px solid #eef2f4;font:inherit;background:white;text-align:left;color:inherit;cursor:pointer;grid-template-columns:minmax(110px,42%) 1fr 58px}
+button.bar:hover,button.bar.active{background:#e0f5ef}#chart{margin:0;max-height:490px}
+@media(max-width:800px){#explore{grid-template-columns:1fr}main,section{padding:12px}#chart{max-height:270px}}
+</style>
+<header><div><b><span>◉</span> HazardWatch &nbsp; / &nbsp; London</b><span id="updated"></span></div></header>
+<main><small>RESEARCH DASHBOARD &nbsp; / &nbsp; 33 LONDON BOROUGHS</small>
+<h1>Next-day incident outlook</h1><p id="state"></p>
+<section><div class="row"><h2 id="heading"></h2><select id="period" aria-label="Forecast date"></select></div>
+<div class="row"><select id="task" aria-label="Model"></select><input id="search" type="search" placeholder="Find a borough" aria-label="Find a borough"></div>
+<div id="explore"><div id="atlas">
+<div id="focus" aria-live="polite"></div>
+<svg id="map" viewBox="10 43 613 475" role="group" aria-label="London boroughs"></svg>
+<div class="row"><small id="low"></small><div id="scale"></div><small id="high"></small></div>
+</div><div id="chart"></div></div><small id="note"></small></section>
+<section><h2>Collector snapshot</h2><p>These feeds provide context. The four models use incident history, calendar and population data.</p><small id="sync"></small><div id="feeds"></div></section>
+<section><h2>Model performance</h2><p id="range"></p><div class="grid" id="metrics"></div>
+<p><small>Lower scores indicate smaller errors. MAE measures count error per borough-day. Brier measures probability error. Review flags use the latest 28-day window.</small></p>
+<h2>Prospective monitoring</h2><div id="scores" style="overflow:auto"></div></section>
+<footer>ONS May 2024 borough boundaries · Contains OS data © Crown copyright and database right 2024. Contains National Statistics data © Crown copyright and database right 2024.<br>London Fire Brigade via London Datastore (OGL v2) · Environment Agency (OGL v3) · <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · NOAA Aviation Weather Center<br>Research estimates only. Use official services for emergency alerts.</footer></main>
+<script>
+const d=__DATA__, el=id=>document.getElementById(id)
+const names={fire_count:'Fire count',flood_count:'Flood count',flood_event:'Flood attendance probability',hazmat_event:'Hazmat attendance probability'}
+function add(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
+el('updated').textContent='Snapshot · '+d.updated
+el('state').textContent=d.status+'  •  Incident source ends '+d.through
+if(d.live.length)el('period').add(new Option('Next day','live'))
+el('period').add(new Option('Replay · 1 Nov 2026','replay'))
+for(const [k,v] of Object.entries(names))el('task').add(new Option(v,k))
+let selected=''
+function draw(){
+ const k=el('task').value, mode=el('period').value, binary=k.endsWith('event'), chart=el('chart'), map=el('map')
+ el('heading').textContent=mode==='live'?'Research forecast':'Historical replay'
+ el('note').textContent=binary?'Calibrated chance of at least one attendance in the borough.':'Expected attendances per borough for the selected day.'
+ const rows=d[mode].slice().sort((a,b)=>b[k]-a[k])
+ const min=rows.at(-1)[k],max=rows[0][k],query=el('search').value.trim().toUpperCase()
+ const fmt=x=>binary?(100*x).toFixed(1)+'%':x.toFixed(2)
+ const label=r=>r.borough.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase())
+ const detail=r=>label(r)+' · '+fmt(r[k])
+ el('low').textContent=fmt(min)
+ el('high').textContent=fmt(max)
+ chart.replaceChildren()
+ map.replaceChildren()
+ const items=[]
+ function highlight(name){
+   const hit=items.find(i=>i.r.borough===name)
+   el('focus').textContent=hit?detail(hit.r):'Select a borough to inspect its estimate'
+   for(const i of items)for(const node of [i.path,i.line])if(node){
+     node.classList.toggle('active',i===hit)
+     node.setAttribute('aria-pressed',i.r.borough===selected)
+   }
+ }
+ for(const r of rows){
+   const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+   const t=(r[k]-min)/(max-min||1)
+   const match=r.borough.includes(query)
+   const line=match?add(chart,'button','','bar'):null
+   items.push({r,path,line})
+   path.setAttribute('d',d.paths[r.borough])
+   path.setAttribute('fill','rgb('+[216-211*t,244-144*t,237-139*t].map(Math.round).join(',')+')')
+   path.setAttribute('opacity',match?1:0.2)
+   path.setAttribute('role','button')
+   path.setAttribute('tabindex','0')
+   path.setAttribute('aria-label',detail(r))
+   map.append(path)
+   if(line){
+     add(line,'span',label(r))
+     add(line,'i','').style.width=100*r[k]/(binary?1:max||1)+'%'
+     add(line,'b',fmt(r[k]))
+   }
+   for(const node of [path,line])if(node){
+     node.onmouseenter=node.onfocus=()=>highlight(r.borough)
+     node.onmouseleave=node.onblur=()=>highlight(selected)
+     node.onclick=()=>{
+       selected=selected===r.borough?'':r.borough
+       if(!match){el('search').value='';draw();return}
+       highlight(selected)
+       if(node===path)line.scrollIntoView({block:'nearest'})
+     }
+   }
+   path.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();path.onclick()}}
+ }
+ if(!chart.children.length)chart.textContent='No borough matches this search.'
+ highlight(selected)
+}
+for(const id of ['task','period','search'])el(id).oninput=draw
+draw()
+function table(parent,rows){
+ const t=add(parent,'table',''),keys=Object.keys(rows[0]),head=add(t,'tr','')
+ keys.forEach(k=>add(head,'th',k.replaceAll('_',' ')))
+ for(const r of rows){const tr=add(t,'tr','');keys.forEach(k=>add(tr,'td',r[k]??'—'))}
+}
+function renderFeeds(data){
+ const root=el('feeds')
+ const opened=Array.from(root.children,n=>n.open)
+ root.replaceChildren()
+ el('updated').textContent='Collectors · '+(d.online && data.updated!=='Connecting'?new Date(data.updated).toLocaleString('en-GB',{timeZone:'Europe/London'})+' London':data.updated)
+ for(const [k,label] of Object.entries({weather:'Weather',environment:'Gauges',floods:'Flood alerts'})){
+ const rows=data.feeds[k], box=add(el('feeds'),'details','')
+ const status=rows?.length?[...new Set(rows.map(r=>r.status))].join(' · '):!(k in data.feeds)?'offline':rows?'waiting':'unavailable'
+ box.open=opened[root.children.length-1]||false
+ add(box,'summary',label+'  /  '+status)
+ if(rows?.length)table(box,rows)
+ else add(box,'small','No readings available in this snapshot.')
+}
+}
+renderFeeds(d)
+if(d.refresh && ['https:','http:'].includes(location.protocol)){
+ let last=''
+ async function sync(){
+   try{
+     const response=await fetch('/feeds.json',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+     if(!response.ok)throw Error()
+     const data=await response.json()
+     if(last!==data.updated){renderFeeds(data);last=data.updated}
+     el('sync').textContent='Automatic checks every 5 minutes · '+last
+   }catch{el('sync').textContent='Refresh disconnected · Displaying last snapshot'}
+   setTimeout(sync,d.online?300000:30000)
+ }
+ sync()
+}else el('sync').textContent='Static snapshot'
+el('range').textContent='Historical backtest · '+d.metrics[0].first+' to '+d.metrics[0].last
+for(const r of d.metrics){
+ const card=add(el('metrics'),'article','')
+ add(card,'b',names[r.task])
+ add(card,'strong',r.mae!==''?r.mae.toFixed(3)+' MAE':r.brier.toFixed(3)+' Brier')
+ add(card,'em',r.status+' · '+r.review_windows+' windows flagged',r.status==='REVIEW'?'warn':'')
+}
+if(d.scores.length)table(el('scores'),d.scores.map(r=>({model:names[r.task],from:r.first,to:r.last,scored:r.complete_days,pending:r.pending_days,loss:(r.mae??r.brier)?.toFixed(4),status:r.status})))
+else el('scores').textContent='No prospective scores loaded. Scoring waits for complete outcomes across all 33 boroughs.'
+</script></html>

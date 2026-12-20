@@ -122,3 +122,46 @@ py=data/phase4/python311/bin/python
 The frozen check uses a separate state directory. For a refreshed CSV from the export step use `python -m hazardwatch.retrain --input current.csv` in the extended environment. To import a downloaded result, pass the extracted directory containing COMPLETE, metrics.csv, manifest.json and the four bundles to hazardwatch.retrain_review. It checks evidence consistency and hashes, records metrics and metadata under hazardwatch-retraining in local MLflow and does not deserialize or register downloaded models. Only use trusted archives. The hosted runner cannot access the laptop's tracking database.
 
 On 20 December 2026 Neon still ended on 30 October 2026. The normal check correctly waited for data. An isolated historical rehearsal used an earlier checkpoint of 1 October, evaluated 924 borough-days per task from 2–29 October and refitted through 29 October. A second pass skipped the unchanged snapshot. MLflow run f126c2b3dff14a2ebffb5bd335193146 is historical evidence only. The GitHub workflow has not yet been executed.
+
+## London research dashboard
+
+Run `bash deploy/london --serve` from the project root. Open http://127.0.0.1:8765 or the generated file `data/london/index.html`. Only the dashboard is served. While the server runs, it checks the three D1 collectors every five minutes. Open tabs check the server cache every 30 seconds and preserve selections. Direct HTML files are static. The refresh only updates collector context. It never issues predictions, queries Neon or retrains a model. Restart the command to update the model snapshot.
+
+Pick a model and select a borough on the map or ranked list. Keyboard users can tab through boroughs and press Enter or Space. The map uses the Phase 3 ONS May 2024 boundaries. The colour scale spans the selected forecast's lowest to highest estimate. Search dims unmatched areas. Run `data/environment/cli/bin/node deploy/test-london.mjs` after building the page for a simulated UI test.
+
+Use `--offline` to skip Cloudflare. The connected snapshot uses the cached Wrangler installation and current login for read-only D1 queries. Collector context stays separate from the models.
+
+The November 2026 replay and historical metrics require the local extended run and Phase 5 performance artifacts. The four candidates remain research models. To check current incidents and rescore local archives, use `bash deploy/london --neon` with NEON_DATABASE_URL configured locally. This reads current borough totals with the Phase 5 retraining consistency checks. Keep the connection string private.
+
+To issue tomorrow's forecast, first verify the London bank holiday calendar for tomorrow. Run `bash deploy/london --neon --holiday no` on the preceding day before 18:00 London time, using `yes` for a holiday. A lagging incident source blocks issuance. The source must extend at least through today because its final day is treated as incomplete. The prior 30 days must be complete. Never fill missing incidents with zero. Each date is saved once to `data/london/issued-YYYY-MM-DD.csv` with model version and recording time. Keep these files locally backed up. There is no automatic schedule for this command.
+
+Each Neon check evaluates saved forecasts against completed days with all 33 boroughs, separately for each uninterrupted series of forecast dates. A pending review can include scored days before a full 28-day window is available. The default snapshot shows historical results only.
+
+## Historical hazmat review · 20 December 2026
+
+The October flag covers the August backtest fold. Its selected estimator was histogram gradient boosting. The registered random forest was selected for the November refit, so this flag cannot establish degradation of that registered version.
+
+| London borough-day measure | 11 Jul–2 Oct | 3–30 Oct |
+|---|---:|---:|
+| At least one hazmat attendance | 276 / 2,772 | 124 / 924 |
+| Observed frequency | 9.96% | 13.42% |
+| Mean calibrated probability | 11.57% | 14.10% |
+| Calibrated Brier loss | 0.088896 | 0.114203 |
+| Expanding mean Brier loss | 0.088413 | 0.114216 |
+| Within-period event variance | 0.089653 | 0.116190 |
+
+The 28.5% increase in loss exceeded the 10% alert threshold. The increase in event variance alone was 0.02654, slightly larger than the 0.02531 loss increase. Variance here is p(1−p) for each period's observed frequency, a retrospective reference unavailable at issue time. The expanding mean also deteriorated. Restricting the comparison to 1 August–2 October to hold the selected model fixed gives a prior loss of 0.092618, still triggering review.
+
+Loss rose in 22 of 33 boroughs. Enfield, Wandsworth, Waltham Forest, Brent and Hammersmith and Fulham accounted for 61% of the net increase, calculated by summing their changes in mean squared probability error and dividing by the sum across all boroughs. Each has only 28 recent observations. These results identify where the change occurred, without establishing its cause.
+
+Keep the alert and compare prospective registered forecasts against the expanding mean when outcomes arrive. No model change follows from this window alone. Reproduce using the hazmat_event predictions.csv and selection.csv under extended run 20261220T155157Z, with actual as the binary outcome and calibrated as the monitored probability.
+
+## Publish London and enable automatic retraining
+
+Run `bash deploy/launch` from the repository on the connected machine with the local Phase 4 and 5 outputs, the deployment CLI, a Wrangler login and GitHub CLI access to Mohammedmz4/hazardwatch-uk. The script uses the existing main branch workflow. It does not push repository changes. Keep both provider accounts on free plans with paid usage disabled. No API keys are embedded in the site.
+
+- `bash deploy/launch check` tests the Worker with disposable SQLite databases, exercises HTTPS dashboard controls in a simulated DOM and runs Wrangler's dry run with placeholder IDs.
+- `bash deploy/launch dashboard` resolves the three existing D1 databases and deploys hazardwatch-london-dashboard to a public workers.dev address. It verifies the page and /feeds.json. If first-time workers.dev registration is requested, complete it in your terminal. The generated page includes only borough boundaries, replay estimates and historical summary fields. No local web server is needed. Collector statuses and public readings refresh every five minutes while open. The replay remains frozen until rebuilt. Missing feeds show as unavailable.
+- `bash deploy/launch training` checks HW_NEON_ENABLED, sets HW_RETRAIN_ENABLED=true and requests a manual eligibility run on main. Watch for WAIT_FOR_DATA, WAIT_FOR_COVERAGE or CHALLENGERS_ONLY. Subsequent successful scheduled or manually dispatched Phase 1 or Phase 2 runs check for at least 28 additional days and 120 days of complete recent history. Keep the retrain-state artifact. Review candidate artifacts within seven days. Models are never automatically promoted. The current workflow uses incident counts and context. Environmental training remains separate.
+
+To pause automatic training use `gh variable set HW_RETRAIN_ENABLED --body false --repo Mohammedmz4/hazardwatch-uk`. To take the dashboard offline disable the public route of hazardwatch-london-dashboard only. Leave the three collectors and their databases intact.

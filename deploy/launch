@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/data/environment/cli/bin:$PATH" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+repo=Mohammedmz4/hazardwatch-uk
+mode=${1:-all}
+case "$mode" in
+  all|check|dashboard|training) ;;
+  *) echo 'Usage: bash deploy/launch [all|check|dashboard|training]' >&2; exit 2 ;;
+esac
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+cli=(npx --offline --yes wrangler@4)
+python=data/phase4/python311/bin/python
+
+dashboard(){
+  "$python" -m hazardwatch.public_dashboard "$stage/public"
+  node deploy/test-london.mjs "$stage/public/index.html"
+  cp cloud/dashboard.mjs "$stage/worker.mjs"
+  (
+    cd "$stage"
+    if [[ $mode != check ]]; then
+      "${cli[@]}" d1 list --json > databases.json
+    fi
+    node --input-type=module - "$mode" <<'JS'
+import fs from 'node:fs'
+const check=process.argv[2]==='check'
+const databases=check?[]:JSON.parse(fs.readFileSync('databases.json','utf8'))
+const d1_databases=['weather','environment','floods'].map((key,i)=>{
+  const database_name='hazardwatch-'+key
+  const matches=databases.filter(row=>row.name===database_name)
+  if(!check && (matches.length!==1 || !/^[a-f0-9-]{36}$/i.test(matches[0].uuid)))
+    throw Error('Could not identify '+database_name+' in the signed-in account')
+  return {binding:key.toUpperCase(),database_name,
+    database_id:check?'00000000-0000-4000-8000-00000000000'+i:matches[0].uuid}
+})
+fs.writeFileSync('wrangler.json',JSON.stringify({
+  name:'hazardwatch-london-dashboard',main:'worker.mjs',compatibility_date:'2026-01-01',
+  workers_dev:true,preview_urls:false,assets:{directory:'./public'},d1_databases
+}))
+JS
+    if [[ $mode == check ]]; then
+      "${cli[@]}" deploy --dry-run --config wrangler.json
+      exit
+    fi
+    "${cli[@]}" deploy --config wrangler.json | tee deployment.log
+    url=$(grep -Eo 'https://hazardwatch-london-dashboard\.[A-Za-z0-9-]+\.workers\.dev' deployment.log | head -1 || true)
+    if [[ -z $url ]]; then
+      echo 'Could not identify the published workers.dev address. Check the deployment output.' >&2
+      exit 1
+    fi
+    echo "London dashboard $url"
+    node --input-type=module - "$url" <<'JS'
+const url=process.argv[2]
+for(let i=0;i<8;i++){
+  try{
+    const opts={signal:AbortSignal.timeout(12000)}
+    const page=await fetch(url,opts)
+    if(!page.ok || !(await page.text()).includes('Historical replay for 1 November 2026'))throw Error('page check failed')
+    const response=await fetch(url+'/feeds.json',opts)
+    if(!response.ok)throw Error('feed check failed')
+    const {feeds}=await response.json()
+    for(const name of ['environment','weather','floods']){
+      if(!Array.isArray(feeds[name]))throw Error(name+' is unavailable')
+    }
+    console.log('Verified the page and all three database queries.')
+    break
+  }catch(e){
+    if(i===7)throw e
+    await new Promise(resolve=>setTimeout(resolve,5000))
+  }
+}
+JS
+  )
+}
+
+training(){
+  if [[ $(gh variable get HW_NEON_ENABLED --repo "$repo") != true ]]; then
+    echo 'Cannot activate training until HW_NEON_ENABLED is true.' >&2
+    return 1
+  fi
+  state=$(gh api "repos/$repo/actions/workflows/retrain.yml" --jq .state)
+  if [[ $state == disabled_manually || $state == disabled_inactivity ]]; then
+    gh workflow enable retrain.yml --repo "$repo"
+  elif [[ $state != active ]]; then
+    echo "Retraining workflow unavailable ($state)" >&2
+    return 1
+  fi
+  gh variable set HW_RETRAIN_ENABLED --body true --repo "$repo"
+  test "$(gh variable get HW_RETRAIN_ENABLED --repo "$repo")" = true
+  echo 'Automatic challenger training enabled. Starting an eligibility check.'
+  previous=$(gh run list --repo "$repo" --workflow retrain.yml --branch main --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  gh workflow run retrain.yml --repo "$repo" --ref main
+  for i in {1..15}; do
+    sleep 3
+    run=$(gh run list --repo "$repo" --workflow retrain.yml --branch main --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    if [[ $run =~ ^[0-9]+$ && $run != "$previous" ]]; then
+      echo "https://github.com/$repo/actions/runs/$run"
+      gh run watch "$run" --repo "$repo" --exit-status
+      gh run download "$run" --repo "$repo" --pattern 'retrain-state-*' --dir "$stage/state"
+      find "$stage/state" -name decision.json -exec cat {} \;
+      return
+    fi
+  done
+  echo 'Dispatch accepted. Check the Phase 5 run on GitHub for completion.' >&2
+  return 1
+}
+if [[ $mode == check ]]; then
+  node cloud/test-dashboard.mjs
+  dashboard
+elif [[ $mode == dashboard ]]; then
+  dashboard
+elif [[ $mode == training ]]; then
+  training
+else
+  # Keep Cloudflare and GitHub independent if one provider is unavailable.
+  set +e
+  (set -e; dashboard)
+  web_status=$?
+  (set -e; training)
+  train_status=$?
+  set -e
+  if (( web_status )); then echo 'Dashboard not verified. Retry with bash deploy/launch dashboard'; fi
+  if (( train_status )); then echo 'Training not verified. Retry with bash deploy/launch training'; fi
+  exit $((web_status || train_status))
+fi

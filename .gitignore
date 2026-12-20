@@ -13,3 +13,6 @@ __pycache__/
 .env.*
 !.env.example
 .neon
+
+# Local Wrangler state
+.wrangler/
