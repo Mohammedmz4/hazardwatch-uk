@@ -24,3 +24,31 @@ Run `data/phase4/python311/bin/python -m hazardwatch.registry` to repeat the ini
 The bootstrap targets the frozen run only. Repeating it unchanged reuses each version. A changed package has a new identity. Existing aliases stay in place. Do not load untrusted model files. The manifest is data/phase5/registry.json. The first run saved a database-only snapshot at data/phase5/pre-registry.sqlite. For a full backup retain the SQLite database and data/phase4/experiments/artifacts together. Artifact locations refer to the local filesystem.
 
 Before considering promotion, compare candidate and benchmark on the same new dates, check calibration and large misses, and verify that every feature is available by forecast time. The original training cutoff is 30 October 2026. Weather inputs were disabled. No automatic promotion, retraining schedule or deployment is active.
+
+## 5.3 · Champion–challenger review
+
+Run `data/phase4/python311/bin/python -m hazardwatch.challenge` to compare the core and extended quarterly training procedures. In MLflow open Experiments → hazardwatch-comparisons. The local summary is data/phase5/comparisons/historical.csv. Each decision records the input hashes, evaluation period, scores, bias, paired loss interval, monthly and borough results, and probability calibration where applicable. Identical inputs under the same policy reuse the finished MLflow run.
+
+There is no champion yet. The historical reference is core run 20261220T152207Z. The challenger is extended run 20261220T155157Z. Both use the same 12,012 borough-days per task from 1 November 2025 to 30 October 2026. Their quarterly fits precede the registered November refits. Historical comparisons always return HOLD.
+
+| Task | Reference | Challenger | Months improved | Boroughs improved |
+|---|---:|---:|---:|---:|
+| Fire MAE | 1.127766 | 1.133266 | 5/12 | 5/33 |
+| Flooding MAE | 0.695145 | 0.698123 | 3/12 | 9/33 |
+| Calibrated flood Brier | 0.216498 | 0.216489 | 9/12 | 16/33 |
+| Calibrated hazmat Brier | 0.105411 | 0.105467 | 4/12 | 13/33 |
+
+Lower scores are better. Flood probability calibration error increased from 0.010715 to 0.013272. Keep the reference methods for comparison and retain all four research candidates.
+
+### Future registered versions
+
+When two distinct versions exist, supply a task, two numeric versions and their archived forecast CSVs in reference then challenger order. For example, after registering version 2 and collecting outcomes:
+
+```bash
+data/phase4/python311/bin/python -m hazardwatch.challenge \
+  --task fire_count --versions 1 2 --files reference.csv challenger.csv
+```
+
+Use day (YYYY-MM-DD), borough, actual, prediction, model_uri and recorded_utc. Supply expected counts or calibrated event probabilities. Use a numeric URI such as models:/hazardwatch-london-fire-count/1. Recording times must explicitly use UTC, follow registration and be no later than 18:00 London time on D−1. Both files must cover the same consecutive days and boroughs with identical outcomes. Preserve trusted issue-time records separately because timestamps in CSV files alone cannot prove prospective collection.
+
+Policy paired-v1 uses provisional review thresholds chosen for this project. Require 90 consecutive days, a strictly negative upper bound on the paired 95% loss difference interval, wins in a majority of months and boroughs, and no increase in expected calibration error for probabilities. The interval uses 2,000 circular resamples of 14-day blocks preserving entire London days. Calibration uses ten equal-width probability bins weighted by their observation counts. A pass means REVIEW for a human decision. The evaluator never promotes, deletes or reassigns a registered version.
