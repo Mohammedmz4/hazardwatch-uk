@@ -129,3 +129,7 @@ Follow [cloud setup](CLOUD.md) for opt-in Neon publishing and scheduled Cloudfla
 ## Phase 5
 
 [Local MLflow registry and candidate verification](PHASE5.md)
+
+## Weather collection
+
+[Deploy the separate weather Worker and verify archived forecast versions](WEATHER.md)
