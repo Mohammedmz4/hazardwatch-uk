@@ -10,7 +10,21 @@ tools="$PWD/data/environment/cli"
 if [[ -x "$tools/bin/npx" ]]; then export PATH="$tools/bin:$PATH"; fi
 if [[ "$mode" == setup ]] && ! command -v wrangler >/dev/null && ! command -v npx >/dev/null; then
   echo 'Installing Node and npm in the dedicated deployment environment'
-  conda create --yes --prefix "$tools" --override-channels --channel conda-forge nodejs=24
+  log=$(mktemp)
+  trap 'rm -f "$log"' EXIT
+  for attempt in 1 2 3; do
+    action=create
+    if [[ -f "$tools/conda-meta/history" ]]; then action=install; fi
+    if CONDA_FETCH_THREADS=1 CONDA_REMOTE_READ_TIMEOUT_SECS=120 CONDA_REMOTE_MAX_RETRIES=5 \
+      conda "$action" --yes --prefix "$tools" --override-channels --channel conda-forge nodejs=24 2>&1 | tee "$log"; then
+      break
+    fi
+    if [[ $attempt == 3 ]] || ! grep -Eiq 'IncompleteRead|Connection (broken|reset)|ReadTimeout|timed out' "$log"; then
+      exit 1
+    fi
+    echo "Download interrupted. Retrying Conda ($((attempt+1))/3)..."
+    sleep "$((attempt*3))"
+  done
   export PATH="$tools/bin:$PATH"
 fi
 if ! command -v node >/dev/null; then

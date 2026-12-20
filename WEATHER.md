@@ -37,3 +37,7 @@ The design uses 24 hourly polls with 24 model requests, 24 station requests and 
 - [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
 
 Run `node cloud/test-weather.mjs` using Node 22.13+ for fixture and SQLite tests. These tests use no credentials or live APIs.
+
+## Check recent London forecast inputs
+
+After the first forecast poll, run `bash deploy/weather-export` from a terminal signed in to Cloudflare with the deployment tools installed. This reads the latest four forecast batches from D1 and replaces `data/weather/recent.csv` only after validation. Each target day in each snapshot must cover all 33 boroughs. Keep both timestamps when selecting inputs with `as_of_weather`, which enforces the previous day's 18:00 London cutoff. A late first poll can leave tomorrow without eligible data. This rolling sample cannot cover the historical training period. The registered candidates remain unchanged.

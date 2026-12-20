@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/data/environment/cli/bin:$PATH"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+case "${1:-status}" in
+  status|schedule) ;;
+  *) echo 'Usage: bash deploy/weather-status [schedule]' >&2; exit 2 ;;
+esac
+cd "$tmp"
+cli=(npx --yes --offline wrangler@4)
+"${cli[@]}" d1 list --json > databases.json
+"${cli[@]}" init --from-dash hazardwatch-weather-monitor --no-delegate-c3 --yes
+node --input-type=module - "${1:-status}" <<'JS'
+import fs from 'node:fs'
+const root='hazardwatch-weather-monitor/'
+const config=JSON.parse(fs.readFileSync(root+'wrangler.jsonc','utf8'))
+const db=JSON.parse(fs.readFileSync('databases.json','utf8')).find(d=>d.name==='hazardwatch-weather')
+const binding=config.d1_databases?.find(b=>b.binding==='DB')
+const schedules=config.triggers?.crons??[]
+console.log('Weather schedule:',schedules.join(', ')||'missing')
+console.log('Expected schedule:',schedules.includes('7 * * * *')?'present':'missing')
+console.log('DB binding:',!db?.uuid?'weather database not found':!binding?'missing':
+  binding.database_id===db.uuid?'matches hazardwatch-weather':'different database')
+const src=fs.readFileSync(root+config.main,'utf8')
+console.log('Scheduled handler in entry file:',/\bscheduled\s*\(/.test(src)?'found':'not detected')
+if(process.argv[2]==='schedule'){
+  if(!db?.uuid || binding?.database_id!==db.uuid || !/\bscheduled\s*\(/.test(src))
+    throw Error('Cannot confirm the weather binding and handler. No changes made.')
+  if(!schedules.length)fs.writeFileSync('add-cron','')
+  else if(!schedules.includes('7 * * * *'))throw Error('Unexpected existing schedule. No changes made.')
+  else console.log('Already scheduled. No changes made.')
+}
+JS
+if [[ -f add-cron ]]; then
+  "${cli[@]}" triggers deploy --config hazardwatch-weather-monitor/wrangler.jsonc --triggers '7 * * * *'
+  mkdir verify
+  cd verify
+  "${cli[@]}" init --from-dash hazardwatch-weather-monitor --no-delegate-c3 --yes
+  node --input-type=module <<'JS'
+import fs from 'node:fs'
+const cfg=JSON.parse(fs.readFileSync('hazardwatch-weather-monitor/wrangler.jsonc','utf8'))
+if(!cfg.triggers?.crons?.includes('7 * * * *'))throw Error('Schedule not confirmed. Recheck with bash deploy/weather-status')
+console.log('Confirmed weather schedule: 7 * * * *')
+JS
+fi

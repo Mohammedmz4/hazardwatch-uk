@@ -1,3 +1,4 @@
+import {csv,query} from './export-weather.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
@@ -35,7 +36,12 @@ await collect(bridge,'forecast',time,deliver(fake(true)));
 const next=time+21600000;
 await collect(bridge,'forecast',next,deliver(fake(true,next)));
 assert.equal(list('SELECT * FROM wx_hourly').length,33);
-assert.equal(list('SELECT * FROM wx_forecasts').length,462);
+const forecasts=list(query);
+assert.equal(csv(forecasts).trim().split('\n').length,463);
+assert.throws(()=>csv([]),/No forecasts/);
+assert.throws(()=>csv(forecasts.slice(1)),/Incomplete/);
+assert.throws(()=>csv([...forecasts, forecasts[0]]),/Invalid/);
+assert.throws(()=>csv([{...forecasts[0],forecast_rain_mm:null}]),/Invalid/);
 assert.equal(list("SELECT * FROM wx_forecasts WHERE day='2026-03-29'").length,66);
 assert.equal(list('SELECT * FROM wx_stations')[0].direction,'VRB');
 assert.throws(()=>normalise('station',station,time+10800000));

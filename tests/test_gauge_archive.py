@@ -99,3 +99,24 @@ class ArchiveTest(unittest.TestCase):
             get.return_value=[dict(row,date='2026-10-30')]
             with self.assertRaises(ValueError):
                 sample(None,'a',FIRST)
+
+    def test_hydro_quality(self):
+        from hazardwatch.hydro_review import acceptable
+        good=dict(value=0,quality='Good')
+        self.assertTrue(acceptable(good))
+        for change in [dict(completeness='Incomplete'),dict(quality='Unchecked'),
+                       dict(quality='Suspect'),dict(missing='10000'),dict(value=None)]:
+            self.assertFalse(acceptable({**good,**change}))
+
+    def test_range_cache(self):
+        from hazardwatch.hydro_review import retrieve
+        from datetime import timedelta
+        import json
+        with tempfile.TemporaryDirectory() as folder, patch('hazardwatch.hydro_review.FOLDER',Path(folder)),                 patch('hazardwatch.hydro_review.get') as api:
+            days=[FIRST,FIRST+timedelta(days=1)]
+            api.return_value=[dict(measure='a',date=d.isoformat()) for d in days]
+            for _ in range(2):
+                retrieve(None,dict(notation='a'),days)
+            api.assert_called_once()
+            self.assertEqual(json.loads((Path(folder)/f'a-{FIRST}.json').read_text())['items'],
+                             api.return_value[:1])
