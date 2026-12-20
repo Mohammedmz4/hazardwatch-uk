@@ -52,3 +52,21 @@ data/phase4/python311/bin/python -m hazardwatch.challenge \
 Use day (YYYY-MM-DD), borough, actual, prediction, model_uri and recorded_utc. Supply expected counts or calibrated event probabilities. Use a numeric URI such as models:/hazardwatch-london-fire-count/1. Recording times must explicitly use UTC, follow registration and be no later than 18:00 London time on D−1. Both files must cover the same consecutive days and boroughs with identical outcomes. Preserve trusted issue-time records separately because timestamps in CSV files alone cannot prove prospective collection.
 
 Policy paired-v1 uses provisional review thresholds chosen for this project. Require 90 consecutive days, a strictly negative upper bound on the paired 95% loss difference interval, wins in a majority of months and boroughs, and no increase in expected calibration error for probabilities. The interval uses 2,000 circular resamples of 14-day blocks preserving entire London days. Calibration uses ten equal-width probability bins weighted by their observation counts. A pass means REVIEW for a human decision. The evaluator never promotes, deletes or reassigns a registered version.
+
+## 5.4 · Feature drift
+
+Run `data/phase4/python311/bin/python -m hazardwatch.drift` to replay the historical check. In MLflow open hazardwatch-drift and select runs with parameter policy equal to seasonal-v2. This revision includes equality at the review threshold so that a maximum KS distance of one can trigger review. Earlier seasonal-v1 runs remain available for audit.
+
+The historical window covers 3–30 October 2026. Its reference is 4–31 October 2025, exactly 52 weeks earlier to match weekdays. All four tasks were CLEAR. This exercise used the training snapshot and cannot establish current drift or forecast quality.
+
+For incoming features, supply a task and a CSV of model inputs recorded at forecast time.
+
+```bash
+data/phase4/python311/bin/python -m hazardwatch.drift --task fire_count --input features.csv
+```
+
+Use day (YYYY-MM-DD), borough and all 55 named v1 features for 28 consecutive post-training days across 33 boroughs. Omit labels and identifiers. Each window needs a complete matching reference in the frozen history. Incomplete windows, invalid rates or nonfinite inputs, geography changes and inconsistent date encodings stop evaluation. Check the source if validation fails. No live feed or schedule is enabled.
+
+The nine history features are compared using the two-sample Kolmogorov–Smirnov distance and Wasserstein distance. London-wide weekly history contributes once per day. The provisional review threshold for each KS distance is the larger of 0.10 and the 95th percentile across preceding 28-day comparisons with complete reference data. The replay used 22 such comparisons. These are descriptive thresholds with limited seasonal history. They carry no formal significance guarantee. Any threshold hit requests review. No alias changes, alerts or retraining occur automatically.
+
+See data/phase5/drift/historical.csv for the summary. Each task's MLflow artifacts include feature means and distances, threshold calibration history and per-borough mean changes. Repeating a completed check with identical inputs and policy reuses its tracking run.
